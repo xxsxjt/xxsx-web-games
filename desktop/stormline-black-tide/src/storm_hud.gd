@@ -233,9 +233,9 @@ func _build_live() -> void:
 	_damage_status = _label(mission_box, "", 17, TEAL, true)
 	_damage_status.hide()
 
-	# Center the harbor card in the free column between chart and helm/system
-	# cards. Nesting it in the mission stack makes that stack hit the systems at
-	# small viewports as soon as the two-body docking card becomes visible.
+	# Keep the harbor card below the navigation and active segment cards in
+	# the free center column. Nesting it in the mission stack makes that stack
+	# hit the systems at small viewports when two-body docking becomes visible.
 	_dock = _panel(_live, true)
 	_dock.anchor_left = 0.5
 	_dock.anchor_right = 0.5
@@ -243,8 +243,8 @@ func _build_live() -> void:
 	_dock.anchor_bottom = 0.5
 	_dock.offset_left = -200.0
 	_dock.offset_right = 200.0
-	_dock.offset_top = -90.0
-	_dock.offset_bottom = 90.0
+	_dock.offset_top = -58.0
+	_dock.offset_bottom = 122.0
 	_dock.custom_minimum_size = Vector2(400.0, 0.0)
 	_dock.hide()
 	var dock_box := _column(_dock, 5)
@@ -342,7 +342,7 @@ func _build_live() -> void:
 	_segment_panel.anchor_right = 0.5
 	_segment_panel.offset_left = -200.0
 	_segment_panel.offset_right = 200.0
-	_segment_panel.offset_top = 216.0
+	_segment_panel.offset_top = 229.0
 	var segment_box := _column(_segment_panel, 2)
 	_segment_status = _label(segment_box, "", 17, TEAL, true)
 	var segment_commands := _row(segment_box, 6)
@@ -384,6 +384,8 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 	_phase.text = "拖带返航" if towing or phase == "return" else ("航迹已锁定" if scanned else "接近信号区")
 	if sampling:
 		_phase.text = "实测制图 %d/%d" % [int(survey.completed), survey.stations.size()]
+	if view.has("return_commitment"):
+		_phase.text = "原目标已放弃 / 空载返港"
 	_clock.text = ("剩余 " + _time(deadline - elapsed)) if deadline > 0.0 else ("已用 " + _time(elapsed))
 	_objective.text = _interaction_guidance(view, contract)
 	# An old overload event can outlast the actual hazard by several seconds.
@@ -440,9 +442,10 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 		contact += " %.0f m" % float(view.get("target_distance", 0.0))
 	_ranges.text = "%s   /   港距 %.0f m" % [contact, home_distance]
 	var cross_current := String(view.get("contract_id", contract.get("id", ""))) == "cross-current"
-	# Make room for two live chart rows without shrinking their text or covering
-	# the helm below; legacy contracts keep their former chart dimensions.
-	_radar.custom_minimum_size.y = 194.0 if cross_current else 238.0
+	# Reserve room for the expedition helm's energy and loadout rows, as well
+	# as the cross-current chart rows; legacy charts keep their dimensions.
+	var radar_height := 194.0 if cross_current else 238.0
+	_radar.custom_minimum_size.y = radar_height - (44.0 if in_expedition else 0.0)
 
 	var radar_view := {"position": position, "heading": heading, "wind": wind, "scanned": scanned, "tow_attached": towing}
 	radar_view["navigation"] = view.get("navigation", {})
@@ -592,6 +595,8 @@ func _present_dock(view: Dictionary, towing: bool, harbor: Vector2, radius: floa
 
 
 func _interaction_guidance(view: Dictionary, contract: Dictionary) -> String:
+	if view.has("return_commitment"):
+		return String(view.objective)
 	var phase := String(view.get("phase", "approach"))
 	var velocity: Vector2 = view.get("velocity", Vector2.ZERO)
 	var speed := velocity.length()
