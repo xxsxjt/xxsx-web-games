@@ -11,7 +11,8 @@ var _events: Array[Dictionary] = []
 var _counts: Dictionary = {}
 var _total := 0
 var _notification_gap := false
-var _last_event_id := 0
+var _last_event_id: Variant = null
+var _has_last_event_id := false
 var _start_hull: Variant = null
 var _start_cargo: Variant = null
 var _start_time: Variant = null
@@ -27,7 +28,8 @@ func clear() -> void:
 	_counts.clear()
 	_total = 0
 	_notification_gap = false
-	_last_event_id = 0
+	_last_event_id = null
+	_has_last_event_id = false
 	_start_hull = null
 	_start_cargo = null
 	_start_time = null
@@ -37,7 +39,8 @@ func clear() -> void:
 
 func begin(snapshot: Dictionary) -> void:
 	clear()
-	if String(snapshot.get("contract_id", "")).is_empty() or not _number(snapshot, "time"):
+	if not snapshot.get("contract_id", null) is String or snapshot.contract_id.is_empty() \
+			or not _time_number(snapshot, "time"):
 		return
 	_active = true
 	_contract_id = String(snapshot.contract_id)
@@ -45,37 +48,44 @@ func begin(snapshot: Dictionary) -> void:
 	_start_time = snapshot.time
 	_start_hull = snapshot.hull if _number(snapshot, "hull") else null
 	_start_cargo = snapshot.cargo_integrity if _number(snapshot, "cargo_integrity") else null
-	_last_event_id = maxi(0, int(snapshot.get("event_id", 0)))
+	if _valid_event_id(snapshot.get("event_id", null)):
+		_last_event_id = snapshot.event_id
+		_has_last_event_id = true
 	_update_peak(snapshot)
 
 
 func observe(snapshot: Dictionary) -> void:
-	if not _active or _finished or String(snapshot.get("contract_id", "")) != _contract_id \
-			or not _number(snapshot, "time") or float(snapshot.time) <= float(_previous.time):
+	if not _active or _finished or not snapshot.get("contract_id", null) is String \
+			or snapshot.contract_id != _contract_id or not _time_number(snapshot, "time") \
+			or snapshot.time <= _previous.time:
 		return
-	var time := float(snapshot.time)
-	var event_id := maxi(0, int(snapshot.get("event_id", _last_event_id)))
-	var fresh_event := event_id > _last_event_id
+	var time: Variant = snapshot.time
+	var has_event_id := _valid_event_id(snapshot.get("event_id", null))
+	var event_id: Variant = snapshot.event_id if has_event_id else null
+	var fresh_event := has_event_id and (not _has_last_event_id or _event_id_after(event_id, _last_event_id))
 	if fresh_event:
-		_notification_gap = _notification_gap or event_id > _last_event_id + 1
+		if _has_last_event_id and event_id is int and _last_event_id is int:
+			_notification_gap = _notification_gap or event_id - _last_event_id > 1
 		_last_event_id = event_id
+		_has_last_event_id = true
 	# Stable within-tick order is a presentation order, not sub-tick chronology.
 	if _rising(snapshot, "scanned"):
 		_add("scan_locked", time, "声纳锁定", "scanned", event_id)
 	if _rising(snapshot, "tow_attached"):
 		_add("tow_attached", time, "挂索成功", "tow_attached", event_id)
 	var message := String(snapshot.get("event", ""))
-	if fresh_event and String(snapshot.get("event_kind", "")) == "collision":
+	if fresh_event and snapshot.get("event_kind", null) is String and snapshot.event_kind == "collision" \
+			and snapshot.get("event", null) is String:
 		if message.begins_with("船体碰撞："):
 			_add("tug_collision", time, message, "event_id", event_id)
 		elif message.begins_with("舱体擦碰："):
 			_add("cargo_collision", time, message, "event_id", event_id)
-	var towing := snapshot.has("tow_attached") and bool(snapshot.tow_attached)
-	var prior_towing := _previous.has("tow_attached") and bool(_previous.tow_attached)
+	var towing: bool = snapshot.get("tow_attached", null) is bool and snapshot.tow_attached
+	var prior_towing: bool = _previous.get("tow_attached", null) is bool and _previous.tow_attached
 	if towing and _number(snapshot, "tension"):
 		var high := float(snapshot.tension) >= 1.0
 		var prior_known := _number(_previous, "tension") and _previous.has("tow_attached")
-		var prior_high := prior_towing and prior_known and float(_previous.tension) >= 1.0
+		var prior_high: bool = prior_towing and prior_known and float(_previous.tension) >= 1.0
 		if high and prior_known and not prior_high:
 			var label := "首次过载（张力 ≥100%）" if int(_counts.get("overload", 0)) == 0 else "再次过载（张力 ≥100%）"
 			_add("overload", time, label, "tension", event_id)
@@ -85,19 +95,19 @@ func observe(snapshot: Dictionary) -> void:
 			and float(_previous.overload) > 0.0 and float(snapshot.overload) == 0.0:
 		_add("risk_clear", time, "累计断索风险已回落至零", "overload", event_id)
 	_update_peak(snapshot)
-	var phase := String(snapshot.get("phase", ""))
+	var phase: String = snapshot.phase if snapshot.get("phase", null) is String else ""
 	if phase in ["success", "failed"]:
 		_finished = true
 		if phase == "success":
 			_add("docked", time, "船舱稳定靠港 · 回收完成", "phase", event_id)
 		else:
-			var reason := String(snapshot.get("fail_reason", ""))
+			var reason: String = snapshot.fail_reason if snapshot.get("fail_reason", null) is String else ""
 			_add("failed", time, "失败 · " + (reason if not reason.is_empty() else "原因未记录"), "phase", event_id)
 	_previous = _sample(snapshot)
 
 
 func view() -> Dictionary:
-	var elapsed: Variant = float(_previous.time) - float(_start_time) if _active else null
+	var elapsed: Variant = _previous.time - _start_time if _active else null
 	var hull_loss: Variant = _loss(_start_hull, "hull")
 	var cargo_loss: Variant = _loss(_start_cargo, "cargo_integrity")
 	var lines := PackedStringArray()
@@ -138,7 +148,7 @@ func _advice() -> String:
 	return "下次可试（非失败归因）：" + "；".join(actions) + "。"
 
 
-func _add(kind: String, time: float, label: String, evidence: String, event_id: int) -> void:
+func _add(kind: String, time: Variant, label: String, evidence: String, event_id: Variant) -> void:
 	assert(kind in KINDS)
 	_total += 1
 	_counts[kind] = int(_counts.get(kind, 0)) + 1
@@ -150,14 +160,20 @@ func _add(kind: String, time: float, label: String, evidence: String, event_id: 
 func _sample(snapshot: Dictionary) -> Dictionary:
 	# Retain only fixed scalar fields, never growing notices, positions or reports.
 	var result := {}
-	for key: String in ["time", "scanned", "tow_attached", "tension", "overload", "hull", "cargo_integrity"]:
-		if snapshot.has(key) and (snapshot[key] is bool or _number(snapshot, key)):
+	if _time_number(snapshot, "time"):
+		result["time"] = snapshot.time
+	for key: String in ["scanned", "tow_attached"]:
+		if snapshot.get(key, null) is bool:
+			result[key] = snapshot[key]
+	for key: String in ["tension", "overload", "hull", "cargo_integrity"]:
+		if _number(snapshot, key):
 			result[key] = snapshot[key]
 	return result
 
 
 func _rising(snapshot: Dictionary, key: String) -> bool:
-	return _previous.has(key) and snapshot.has(key) and not bool(_previous[key]) and bool(snapshot[key])
+	return _previous.get(key, null) is bool and snapshot.get(key, null) is bool \
+		and not _previous[key] and snapshot[key]
 
 
 func _update_peak(snapshot: Dictionary) -> void:
@@ -166,11 +182,31 @@ func _update_peak(snapshot: Dictionary) -> void:
 
 
 func _loss(start: Variant, key: String) -> Variant:
-	return maxf(0.0, float(start) - float(_previous[key])) if start != null and _number(_previous, key) else null
+	if start == null or not _number(_previous, key):
+		return null
+	var loss := float(start) - float(_previous[key])
+	return maxf(0.0, loss) if is_finite(loss) else null
 
 
 func _number(snapshot: Dictionary, key: String) -> bool:
 	return snapshot.has(key) and (snapshot[key] is int or snapshot[key] is float) and is_finite(float(snapshot[key]))
+
+
+func _time_number(snapshot: Dictionary, key: String) -> bool:
+	return _number(snapshot, key) and snapshot[key] >= 0
+
+
+func _valid_event_id(value: Variant) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and value >= 0
+
+
+func _event_id_after(value: Variant, previous: Variant) -> bool:
+	if value is int and previous is int:
+		return value > previous
+	if value is float and previous is float:
+		return value > previous
+	# ID type is part of identity: numerically equal int/float IDs stay distinct.
+	return value >= previous
 
 
 func _points(value: Variant) -> String:
@@ -181,6 +217,10 @@ func _load(value: Variant) -> String:
 	return "未记录" if value == null else ("≥150%" if float(value) >= 1.5 else "%.1f%%" % (float(value) * 100.0))
 
 
-func _time(value: float) -> String:
-	var tenths := roundi(maxf(value, 0.0) * 10.0)
+func _time(value: Variant) -> String:
+	if not (value is int or value is float) or not is_finite(float(value)) or value < 0:
+		return "未记录"
+	if float(value) >= 1000000000000.0:
+		return "%.6e 秒" % float(value)
+	var tenths := roundi(float(value) * 10.0)
 	return "%02d:%02d.%d" % [floori(float(tenths) / 600.0), floori(float(tenths % 600) / 10.0), tenths % 10]
