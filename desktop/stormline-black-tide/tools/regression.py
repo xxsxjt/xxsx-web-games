@@ -14,7 +14,8 @@ import sys
 
 SCRIPT_SUITES = (
     "app", "journey", "records", "audio", "layout", "input", "docking", "robustness",
-    "cargo_tow", "recovery", "recovery_app", "terminal_priority", "docking_lifecycle",
+    "cargo_tow", "recovery", "recovery_app", "terminal_priority",
+    "terminal_storm_event_precedence", "docking_lifecycle",
     "needle_recovery", "needle_lifecycle", "needle_keyboard", "needle_held_lifecycle",
     "interaction_feedback", "tow_risk_feedback", "towline_visual_feedback",
     "world_visibility_lifecycle",

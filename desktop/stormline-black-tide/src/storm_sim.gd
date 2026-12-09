@@ -20,6 +20,7 @@ const OVERLOAD_TIME := 2.45
 # Resolve after all effects: preserve the early cable failure, then the existing
 # hull > cargo > battery > deadline > flooding checks, before docking success.
 # Request arrival order never selects the terminal outcome.
+# Dictionary insertion order below is the precedence order used by the resolver.
 const _TERMINAL_FAILURES := {
 	"snap": {"kind": "snap", "reason": "拖缆持续过载后断裂。"},
 	"hull": {"kind": "collision", "reason": "船体耐久归零，拖船失去动力。"},
@@ -276,7 +277,7 @@ func set_power_profile(value: int) -> void:
 
 
 func step(delta: float, input: Dictionary = {}) -> Dictionary:
-	if phase in ["success", "failed"] or not is_finite(delta) or delta <= 0.0:
+	if _terminal_event_locked or phase in ["success", "failed"] or not is_finite(delta) or delta <= 0.0:
 		return snapshot()
 	# Prevent a stalled frame from advancing physics past the fixed simulation cadence.
 	var dt := minf(delta, 1.0 / 30.0)
@@ -538,7 +539,7 @@ func _apply_reefs(dt: float) -> void:
 
 
 func _update_docking(dt: float) -> void:
-	if phase in ["success", "failed"]:
+	if _terminal_event_locked or phase in ["success", "failed"]:
 		return
 	var harbor: Vector2 = contract.harbor
 	var radius := float(contract.harbor_radius)
@@ -564,6 +565,8 @@ func _request_failure(cause: String) -> void:
 
 
 func _resolve_failures() -> void:
+	if _terminal_event_locked:
+		return
 	for cause: String in _TERMINAL_FAILURES:
 		if _pending_failures.has(cause):
 			var failure: Dictionary = _TERMINAL_FAILURES[cause]
@@ -572,9 +575,7 @@ func _resolve_failures() -> void:
 
 
 func _fail(reason: String, kind: String) -> void:
-	if _terminal_event_locked:
-		return
-	if phase in ["failed", "success"]:
+	if _terminal_event_locked or phase in ["failed", "success"]:
 		return
 	phase = "failed"
 	fail_reason = reason

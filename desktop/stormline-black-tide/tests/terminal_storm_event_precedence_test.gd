@@ -26,6 +26,9 @@ func _run() -> void:
 		return
 	_orders_of([], CAUSES)
 	_check(_orders == 1956 and _canonical.size() == 63, "all nonempty subsets and request orders are exercised")
+	_resolution_boundaries()
+	_step_boundaries()
+	_locked_entry_points()
 	_physical_steps()
 	_reset_and_success()
 	await _presentation()
@@ -58,8 +61,11 @@ func _order_case(order: Array) -> void:
 	_check(sim.phase == "approach" and sim.fail_reason.is_empty() and sim.event_id == 0,
 		"requests do not publish a provisional terminal")
 	_check(sim._pending_failures.size() == order.size(), "duplicate requests retain distinct conditions once")
+	var candidates: Dictionary = sim._pending_failures.duplicate()
 	sim._emit("patched", "选择前的信息通知")
 	sim._resolve_failures()
+	_check(sim._terminal_event_locked and sim._pending_failures == candidates,
+		"resolution locks the terminal without discarding or rewriting the requested diagnostics")
 	var terminal := sim.snapshot().duplicate(true)
 	_check(terminal.phase == "failed" and terminal.event_kind == KINDS[winner]
 		and terminal.fail_reason == REASONS[winner] and terminal.report.is_empty(), "explicit precedence selects the expected failure")
@@ -96,6 +102,99 @@ func _order_case(order: Array) -> void:
 	sim._fail("迟到失败不得改写终局", "late_failure")
 	_check(sim.snapshot() == locked_terminal and sim._notice_until == expiry,
 		"terminal lock preserves the full snapshot and notice expiry independently of phase")
+
+
+func _resolution_boundaries() -> void:
+	for initial_phase: String in ["approach", "return", "success", "failed"]:
+		var sim := Sim.new()
+		sim.phase = initial_phase
+		var before := sim.snapshot().duplicate(true)
+		for _attempt in range(3):
+			sim._resolve_failures()
+		_check(sim.snapshot() == before and sim._pending_failures.is_empty() and not sim._terminal_event_locked,
+			"empty resolution preserves live and already-terminal states")
+		for unknown: String in ["", "unknown", "HULL", " snap", "snap "]:
+			sim._request_failure(unknown)
+		sim._resolve_failures()
+		_check(sim.snapshot() == before and sim._pending_failures.is_empty(),
+			"unknown and empty causes cannot publish an event or enter diagnostics")
+		if initial_phase in ["success", "failed"]:
+			sim._request_failure("hull")
+			sim._resolve_failures()
+			sim._update_docking(DT)
+			_check(sim.step(DT, {"throttle": 1.0}) == before and sim._pending_failures == {"hull": true},
+				"terminal phase alone still rejects failure, docking and physics without clearing diagnostics")
+	var direct := Sim.new()
+	direct._emit("", "")
+	var notice := direct.snapshot().duplicate(true)
+	direct._resolve_failures()
+	_check(direct.snapshot() == notice and direct.event_id == 1 and not direct._terminal_event_locked,
+		"an empty informational notification is accepted without selecting a terminal")
+	direct._fail("", "")
+	var terminal := direct.snapshot().duplicate(true)
+	direct._fail("later", "unknown")
+	direct._emit("patched", "later")
+	_check(direct.phase == "failed" and direct.event_id == 2 and direct.fail_reason.is_empty()
+		and direct.event_kind.is_empty() and direct.snapshot() == terminal and direct._terminal_event_locked,
+		"direct failure keeps accepted empty wording and kind and still locks exactly once")
+
+
+func _step_boundaries() -> void:
+	for delta: float in [0.0, -DT, -1.0, INF, -INF, NAN]:
+		var sim := Sim.new()
+		for cause: String in CAUSES:
+			sim._request_failure(cause)
+		var before := sim.snapshot().duplicate(true)
+		var candidates: Dictionary = sim._pending_failures.duplicate()
+		_check(sim.step(delta, {"throttle": "full", "steer": null, "reel": Vector2.ONE, "power": "tow"}) == before
+			and sim._pending_failures == candidates and sim._notice_until == 0.0 and not sim._terminal_event_locked,
+			"rejected time cannot partially advance physics, clear candidates or publish a terminal")
+		sim._resolve_failures()
+		_check(sim.phase == "failed" and sim.fail_reason == REASONS[0] and sim.event_id == 1,
+			"explicit resolution after rejected time retains the original precedence")
+	var fields := ["hull", "cargo_integrity", "battery", "deadline"]
+	for index in range(fields.size()):
+		var field: String = fields[index]
+		for boundary: float in [0.0, -DT]:
+			var sim := Sim.new()
+			var neutral := Sim.new()
+			for fixture: Sim in [sim, neutral]:
+				if field == "deadline":
+					fixture.contract = fixture.contract.duplicate(true)
+					fixture.contract.deadline = boundary
+				else:
+					fixture.set(field, boundary)
+			var terminal := sim.step(DT, {"throttle": "full", "steer": null, "reel": Vector2.ONE, "power": "tow", "unknown": true})
+			_check(terminal.phase == "failed" and terminal.event_kind == KINDS[index + 1]
+				and terminal.fail_reason == REASONS[index + 1] and terminal.event_id == 1,
+				"zero and negative resource or deadline values retain the existing failure condition")
+			_check(terminal == neutral.step(DT),
+				"accepted malformed controls and unknown keys match neutral input at the terminal boundary")
+
+
+func _locked_entry_points() -> void:
+	for ending: String in ["failed", "success"]:
+		for late_phase: String in ["approach", "return"]:
+			var sim := Sim.new()
+			Harbor.prepare(sim, "black-tide")
+			if ending == "failed":
+				sim._request_failure("hull")
+				sim._resolve_failures()
+			else:
+				for _tick in range(60):
+					sim.step(DT, Harbor.CONTROLS)
+			_check(sim.phase == ending and sim._terminal_event_locked, "fixture reaches an authoritative terminal")
+			sim.phase = late_phase
+			var before := sim.snapshot().duplicate(true)
+			var candidates: Dictionary = sim._pending_failures.duplicate()
+			var expiry: float = sim._notice_until
+			_check(sim.step(DT, {"throttle": 1.0, "scan": true, "tow_pressed": true}) == before
+				and sim._pending_failures == candidates and sim._notice_until == expiry,
+				"terminal lock freezes physics and diagnostics even after a late phase mutation")
+			sim._update_docking(DT)
+			sim._resolve_failures()
+			_check(sim.snapshot() == before and sim._pending_failures == candidates and sim._notice_until == expiry,
+				"terminal lock freezes docking, report and resolver independently of phase")
 
 
 func _fixture(id: String, remaining_hull: float, remaining_battery: float) -> RefCounted:
