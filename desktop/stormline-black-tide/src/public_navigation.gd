@@ -6,10 +6,17 @@ const NEAR_METERS := 8.0
 
 static func routes(public: Dictionary) -> Array:
 	var result: Array = []
+	var return_points: Array = []
+	var harbor: Dictionary = {}
 	if is_point(public.get("harbor")):
-		result.append(_route("harbor", "港心", [_point("港心（非交付判定）", public.harbor)]))
+		harbor = _point("港心（非交付判定）", public.harbor)
+		result.append(_route("harbor", "港心", [harbor]))
 	if is_point(public.get("beacon")):
-		result.append(_route("search", "搜索区中心（非舱位）", [_point("搜索区中心（非舱位）", public.beacon)]))
+		var beacon := _point("搜索区中心（非舱位）", public.beacon)
+		result.append(_route("search", "搜索区中心（非舱位）", [beacon]))
+		return_points.append(beacon)
+	if not harbor.is_empty():
+		return_points.append(harbor)
 	var survey := survey_data(public.get("tide_survey"))
 	var stations: Array = survey.get("stations", [])
 	var current := int(survey.get("completed", 0))
@@ -31,10 +38,7 @@ static func routes(public: Dictionary) -> Array:
 			if not is_point(point):
 				continue
 			var points := [_point(label, point)]
-			if is_point(public.get("beacon")):
-				points.append(_point("搜索区中心（非舱位）", public.beacon))
-			if is_point(public.get("harbor")):
-				points.append(_point("港心（非交付判定）", public.harbor))
+			points.append_array(return_points)
 			result.append(_route("reef-%d-%d" % [index, side], label + "→搜索→港", points))
 	return result
 
@@ -43,8 +47,9 @@ static func project(public: Dictionary, route_id: String, index: int) -> Diction
 	var options := routes(public)
 	var route: Dictionary = {}
 	for option in options:
-		if option is Dictionary and option.get("id") == route_id:
+		if option.id == route_id:
 			route = option
+			break
 	var view := {"routes": options, "route_id": route_id, "index": index, "active": false,
 		"summary": "导航未选 · N 换线 / B 下一点 / C 清空", "detail": "仅公开参考；不自动驾驶或保证避礁。"}
 	if route_id.is_empty():
@@ -54,15 +59,10 @@ static func project(public: Dictionary, route_id: String, index: int) -> Diction
 	if route.is_empty():
 		view.summary = "航点已不可用 · N 换线 / C 清空"
 		return view
-	var points: Variant = route.get("points")
-	if not points is Array:
-		view.summary = "航点已不可用 · N 换线 / C 清空"
-		return view
+	# routes() owns validation and the bounded, public-only point shape.
+	var points: Array = route.points
 	if index < 0 or index >= points.size():
 		view.summary = "路线已手动走完 · N 换线 / C 清空"
-		return view
-	if not _is_route_point(points[index]):
-		view.summary = "航点已不可用 · N 换线 / C 清空"
 		return view
 	var point: Dictionary = points[index]
 	view.merge({"active": true, "point": point.position, "label": point.label, "count": points.size()}, true)
@@ -73,7 +73,7 @@ static func project(public: Dictionary, route_id: String, index: int) -> Diction
 		var distance := offset.length()
 		if not offset.is_finite() or not is_finite(distance):
 			return view
-		var bearing := fposmod(rad_to_deg(atan2(offset.x, -offset.y)), 360.0)
+		var bearing := 0.0 if distance == 0.0 else fposmod(rad_to_deg(atan2(offset.x, -offset.y)), 360.0)
 		var range_text := "<0.1" if distance > 0.0 and distance < 0.1 else "%.1f" % distance
 		view.merge({"distance_m": distance, "bearing_degrees": bearing, "coincident": distance == 0.0, "near": distance <= NEAR_METERS})
 		view.detail = "船距 %sm · %s%s" % [range_text, "同点／无方位" if distance == 0.0 else "北基准 %03d°" % (roundi(bearing) % 360), " · 近点，仍须手动 B" if distance <= NEAR_METERS else ""]
@@ -86,9 +86,10 @@ static func _point(label: String, position: Vector2) -> Dictionary:
 
 static func _route(id: String, label: String, points: Array) -> Dictionary:
 	var available: Array = []
-	for point in points.slice(0, 3):
+	for index in range(mini(points.size(), 3)):
+		var point: Variant = points[index]
 		if _is_route_point(point):
-			available.append(point)
+			available.append(_point(point.label, point.position))
 	return {"id": id, "label": label, "points": available}
 
 
@@ -119,7 +120,10 @@ static func survey_data(value: Variant) -> Dictionary:
 	if not completed is int or completed < 0 or completed > stations.size():
 		return {}
 	# Keep original station indices, including unavailable entries. Never retarget B to A.
-	var result := {"stations": stations, "completed": completed}
+	var public_stations: Array = []
+	for station in stations:
+		public_stations.append(station if is_point(station) else null)
+	var result := {"stations": public_stations, "completed": completed}
 	for field: String in ["radius", "progress", "speed_limit"]:
 		var number: Variant = value.get(field, 0.0)
 		result[field] = float(number) if is_number(number) else 0.0
