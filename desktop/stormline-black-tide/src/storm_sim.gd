@@ -17,6 +17,17 @@ const DOCK_TIME := 1.0
 const ROPE_MIN := 7.0
 const ROPE_MAX := 22.0
 const OVERLOAD_TIME := 2.45
+# Resolve after all effects: preserve the early cable failure, then the existing
+# hull > cargo > battery > deadline > flooding checks, before docking success.
+# Request arrival order never selects the terminal outcome.
+const _TERMINAL_FAILURES := {
+	"snap": {"kind": "snap", "reason": "拖缆持续过载后断裂。"},
+	"hull": {"kind": "collision", "reason": "船体耐久归零，拖船失去动力。"},
+	"cargo": {"kind": "collision", "reason": "回收舱破损，任务终止。"},
+	"power_lost": {"kind": "power_lost", "reason": "电量耗尽，任务终止。"},
+	"timeout": {"kind": "timeout", "reason": "风暴窗口关闭，拖船必须撤离。"},
+	"flooded": {"kind": "flooded", "reason": "舱底进水达到 100%，拖船失去浮力。"},
+}
 const PROFILES := [
 	{"name": "推进", "thrust": 10.6, "yaw": 1.72, "sensors": 0.45, "rating": 15.0, "winch": 1.4, "stability": 0.86},
 	{"name": "搜索", "thrust": 7.4, "yaw": 1.49, "sensors": 1.0, "rating": 17.0, "winch": 2.0, "stability": 0.97},
@@ -124,6 +135,9 @@ var _tide_hold := 0.0
 var _damage: RefCounted
 var _energy_rate: Dictionary = {}
 var _energy_spent: Dictionary = {}
+# At most six distinct step conditions, not a history or persistent field.
+var _pending_failures: Dictionary = {}
+var _terminal_event_locked := false
 
 
 func _init() -> void:
@@ -216,6 +230,8 @@ func _effective_profiles(effects: Dictionary) -> Array:
 
 
 func _reset_voyage(initial_hull: float, initial_battery: float) -> void:
+	_pending_failures.clear()
+	_terminal_event_locked = false
 	_energy_rate = _empty_energy()
 	_energy_spent = _empty_energy()
 	phase = "approach"
@@ -264,6 +280,7 @@ func step(delta: float, input: Dictionary = {}) -> Dictionary:
 		return snapshot()
 	# Prevent a stalled frame from advancing physics past the fixed simulation cadence.
 	var dt := minf(delta, 1.0 / 30.0)
+	_pending_failures.clear()
 	mission_time += dt
 	# Energy responds to the water level that attenuates this tick's propulsion.
 	var propulsion_energy_multiplier: float = float(_damage.propulsion_energy_multiplier()) if _damage != null else 1.0
@@ -340,7 +357,7 @@ func step(delta: float, input: Dictionary = {}) -> Dictionary:
 			cargo_integrity = maxf(0.0, cargo_integrity - (raw_tension - 1.0) * dt * 6.0)
 			if overload >= 1.0:
 				tow_attached = false
-				_fail("拖缆持续过载后断裂。", "snap")
+				_request_failure("snap")
 		else:
 			_danger = false
 			overload = maxf(0.0, overload - dt * 0.45)
@@ -369,15 +386,16 @@ func step(delta: float, input: Dictionary = {}) -> Dictionary:
 		_record_energy(dt, energy_draw, battery - remaining_battery, propulsion_energy_multiplier, scanning, profile, reel)
 	battery = remaining_battery
 	if hull <= 0.0:
-		_fail("船体耐久归零，拖船失去动力。", "collision")
-	elif cargo_integrity <= 0.0:
-		_fail("回收舱破损，任务终止。", "collision")
-	elif battery <= 0.0:
-		_fail("电量耗尽，任务终止。", "power_lost")
-	elif mission_time >= float(contract.deadline):
-		_fail("风暴窗口关闭，拖船必须撤离。", "timeout")
-	elif _damage != null and _damage.water >= 100.0:
-		_fail("舱底进水达到 100%，拖船失去浮力。", "flooded")
+		_request_failure("hull")
+	if cargo_integrity <= 0.0:
+		_request_failure("cargo")
+	if battery <= 0.0:
+		_request_failure("power_lost")
+	if mission_time >= float(contract.deadline):
+		_request_failure("timeout")
+	if _damage != null and _damage.water >= 100.0:
+		_request_failure("flooded")
+	_resolve_failures()
 	if phase == "return":
 		_update_docking(dt)
 	return snapshot()
@@ -520,6 +538,8 @@ func _apply_reefs(dt: float) -> void:
 
 
 func _update_docking(dt: float) -> void:
+	if phase in ["success", "failed"]:
+		return
 	var harbor: Vector2 = contract.harbor
 	var radius := float(contract.harbor_radius)
 	if tow_attached and position.distance_to(harbor) <= radius and cargo_position.distance_to(harbor) <= radius \
@@ -535,17 +555,38 @@ func _update_docking(dt: float) -> void:
 		report = {"score": score, "grade": grade, "time": mission_time, "hull": hull,
 			"cargo": cargo_integrity, "battery": battery, "peak_tension": peak_tension}
 		_emit("docked", "拖船和回收舱已稳定入港。任务完成。")
+		_terminal_event_locked = true
+
+
+func _request_failure(cause: String) -> void:
+	if not _terminal_event_locked and _TERMINAL_FAILURES.has(cause):
+		_pending_failures[cause] = true
+
+
+func _resolve_failures() -> void:
+	for cause: String in _TERMINAL_FAILURES:
+		if _pending_failures.has(cause):
+			var failure: Dictionary = _TERMINAL_FAILURES[cause]
+			_fail(failure.reason, failure.kind)
+			return
 
 
 func _fail(reason: String, kind: String) -> void:
+	if _terminal_event_locked:
+		return
 	if phase in ["failed", "success"]:
 		return
 	phase = "failed"
 	fail_reason = reason
 	_emit(kind, reason)
+	_terminal_event_locked = true
 
 
 func _emit(kind: String, text: String) -> void:
+	# A selected terminal owns its notification identity, wording and expiry
+	# until reset. Late collisions and informational notices cannot replace it.
+	if _terminal_event_locked:
+		return
 	event_id += 1
 	event_kind = kind
 	event_message = text
