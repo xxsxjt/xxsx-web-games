@@ -261,6 +261,9 @@ func _finish_evidence(app: Node, after: Dictionary, tick: int, label: String) ->
 		and reviewed.peak_tension == after.peak_tension, label + " final measurements reconcile exactly with public snapshot")
 	_check(app.get("hud").get("_review_view") == reviewed and app.get("hud").get("_review_summary").text == reviewed.summary_text
 		and app.get("hud").get("_review_timeline").text == reviewed.timeline_text, label + " terminal first frame consumes the single production review view")
+	_check(reviewed.replay.status == "verified" and reviewed.replay.fingerprint.length() == 64
+		and app.get("hud").get("_review_coverage").text.contains(reviewed.replay_text),
+		label + " existing review coverage displays the production retained-event verification")
 	var terminal := after.duplicate(true)
 	terminal.screen = "debrief"
 	terminal.review = reviewed

@@ -501,7 +501,10 @@ func _build_result(body: VBoxContainer, actions: HBoxContainer) -> void:
 		var review: Dictionary = _view.review
 		var card := _card(body, "航次复盘  /  已采集 %d · 保留 %d" % [int(review.get("total_events", 0)), review.get("events", []).size()])
 		for key: String in ["summary_text", "coverage_text", "timeline_text", "advice_text"]:
-			var label := _label(card, String(review.get(key, "未记录")), 18, MUTED if key == "coverage_text" else INK)
+			var text := String(review.get(key, "未记录"))
+			if key == "coverage_text":
+				text += "\n" + String(review.get("replay_text", "公开事件暂无回放校验"))
+			var label := _label(card, text, 18, MUTED if key == "coverage_text" else INK)
 			label.name = key
 	else:
 		_build_ledger(body, _view.state.history)

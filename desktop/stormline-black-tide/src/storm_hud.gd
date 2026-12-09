@@ -871,6 +871,7 @@ func _present_report(view: Dictionary, contract: Dictionary) -> void:
 	_review_button.text = _review_button_text(_review_button.button_pressed)
 	_review_summary.text = String(_review_view.get("summary_text", "航次数据未记录。"))
 	_review_coverage.text = String(_review_view.get("coverage_text", "公开采样未记录。"))
+	_review_coverage.text += "\n" + String(_review_view.get("replay_text", "公开事件暂无回放校验"))
 	_review_timeline.text = String(_review_view.get("timeline_text", "关键节点未记录。"))
 	_review_advice.text = String(_review_view.get("advice_text", "记录不足，暂不提供针对性建议。"))
 

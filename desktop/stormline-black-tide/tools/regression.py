@@ -21,7 +21,7 @@ SCRIPT_SUITES = (
     "presentation_lifecycle", "breakwater_journey", "cross_current_app",
     "cross_current_route_feedback",
     "rule_threshold_language",
-    "voyage_review", "voyage_review_app",
+    "voyage_review", "voyage_review_app", "voyage_review_replay",
     "expedition_state", "expedition_store", "expedition_sim", "expedition_app",
     "tide_survey", "tide_survey_app",
     "damage_control", "damage_control_app",

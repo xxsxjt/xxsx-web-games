@@ -3,6 +3,9 @@ extends RefCounted
 const MAX_EVENTS := 16
 const KEEP_FIRST := 4
 const KINDS := ["scan_locked", "tow_attached", "tug_collision", "cargo_collision", "overload", "rated", "risk_clear", "docked", "failed"]
+const REPLAY_FIELDS := ["kind", "time", "label", "evidence", "event_id"]
+const REPLAY_EVIDENCE := ["scanned", "tow_attached", "event_id", "event_id", "tension", "tension", "overload", "phase", "phase"]
+const MAX_REPLAY_INTEGER_TIME := 9007199254740991
 
 var _active := false
 var _contract_id := ""
@@ -124,13 +127,106 @@ func view() -> Dictionary:
 	coverage += "\n仅记录公开采样/通知，碰撞通知非全部接触；同刻不分先后。"
 	if _notification_gap:
 		coverage += "\n通知编号曾跳号：中间通知细节未记录。"
+	var replay_view := replay(_events)
 	return {"active": _active, "finished": _finished, "contract_id": _contract_id,
 		"elapsed": elapsed, "hull_loss": hull_loss, "cargo_loss": cargo_loss, "peak_tension": _peak,
 		"events": _events.duplicate(true), "counts": _counts.duplicate(), "total_events": _total,
 		"omitted_events": _total - _events.size(), "notification_gap": _notification_gap,
 		"summary_text": summary, "coverage_text": coverage,
 		"timeline_text": "\n".join(lines) if not lines.is_empty() else "关键节点未记录。",
-		"advice_text": _advice()}
+		"advice_text": _advice(), "replay": replay_view, "replay_text": replay_view.text}
+
+
+## Pure retained-ledger/old-review projection. Replay metadata is never trusted.
+## Verification covers representation, not voyage completeness or authenticity.
+static func replay(data: Variant) -> Dictionary:
+	var ledger: Variant = data.get("events", []) if data is Dictionary else data
+	if not ledger is Array:
+		return _replay_result("invalid", "ledger_type")
+	if ledger.size() > MAX_EVENTS:
+		return _replay_result("invalid", "event_limit")
+	var events: Array[Dictionary] = []
+	var encoded := PackedStringArray()
+	var previous_time: Variant = null
+	var previous_kind := -1
+	var previous_id := ""
+	for entry: Variant in ledger:
+		if not entry is Dictionary:
+			return _replay_result("invalid", "event_type")
+		if entry.size() < 4 or entry.size() > REPLAY_FIELDS.size():
+			return _replay_result("invalid", "fields")
+		for key: Variant in entry:
+			if not key is String or key not in REPLAY_FIELDS:
+				return _replay_result("invalid", "fields")
+		for key: String in REPLAY_FIELDS.slice(0, 4):
+			if not entry.has(key):
+				return _replay_result("invalid", "fields")
+		if not entry.kind is String or not entry.label is String or not entry.evidence is String:
+			return _replay_result("invalid", "scalar_type")
+		var kind := KINDS.find(entry.kind)
+		if kind < 0 or entry.evidence != REPLAY_EVIDENCE[kind]:
+			return _replay_result("invalid", "kind_evidence")
+		if entry.label.is_empty() or entry.label.length() > 120:
+			return _replay_result("invalid", "label_limit")
+		var time: Variant = entry.time
+		if not _replay_number(time) or (time is int and time > MAX_REPLAY_INTEGER_TIME):
+			return _replay_result("invalid", "time")
+		# Integral timestamps normalize only where integer/float equality is exact.
+		# IDs retain their type and fractional floats (Stage 40 identity semantics).
+		if time is float and time <= MAX_REPLAY_INTEGER_TIME and time == floor(time):
+			time = int(time)
+		var event_id: Variant = entry.get("event_id", null)
+		if event_id != null and not _replay_number(event_id):
+			return _replay_result("invalid", "event_id")
+		if entry.evidence == "event_id" and event_id == null:
+			return _replay_result("invalid", "event_id")
+		var id_token := _replay_scalar(event_id)
+		if previous_time != null:
+			if time < previous_time or previous_kind >= KINDS.find("docked"):
+				return _replay_result("invalid", "chronology")
+			if time == previous_time:
+				if kind <= previous_kind or id_token != previous_id \
+						or (kind == 3 and previous_kind == 2) or (kind == 5 and previous_kind == 4):
+					return _replay_result("invalid", "same_tick")
+		var event := {"kind": entry.kind, "time": time, "label": entry.label,
+			"evidence": entry.evidence, "event_id": event_id}
+		var fields := PackedStringArray()
+		for key: String in REPLAY_FIELDS:
+			fields.append(JSON.stringify(key) + ":" + _replay_scalar(event[key]))
+		encoded.append("{" + ",".join(fields) + "}")
+		events.append(event)
+		previous_time = time
+		previous_kind = kind
+		previous_id = id_token
+	var payload := "{\"schema\":\"stormline-voyage-events/1\",\"events\":[" + ",".join(encoded) + "]}"
+	var result := _replay_result("empty" if events.is_empty() else "verified", "")
+	result.events = events
+	result.payload = payload
+	if not events.is_empty():
+		result.fingerprint = payload.sha256_text()
+		result.text = "公开事件校验通过 · SHA-256 %s（仅保留节点）" % result.fingerprint.left(12)
+	return result
+
+
+static func _replay_number(value: Variant) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and value >= 0
+
+
+static func _replay_scalar(value: Variant) -> String:
+	if value is int:
+		return "[\"i64\",\"%d\"]" % value
+	if value is float:
+		# encode_double uses little endian; retain every bit without decimal rounding.
+		var bytes := PackedByteArray()
+		bytes.resize(8)
+		bytes.encode_double(0, value)
+		return "[\"f64le\",\"%s\"]" % bytes.hex_encode()
+	return JSON.stringify(value)
+
+
+static func _replay_result(status: String, reason: String) -> Dictionary:
+	return {"status": status, "reason": reason, "events": [], "payload": "", "fingerprint": "",
+		"text": "公开事件无法校验；原复盘保留。" if status == "invalid" else "公开事件未记录 · 暂无回放校验"}
 
 
 func _advice() -> String:
