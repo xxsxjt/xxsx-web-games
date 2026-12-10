@@ -15,6 +15,7 @@ var _alarm: AudioStreamPlayer
 var _cue: AudioStreamPlayer
 var _cues: Dictionary = {}
 var _terminal_cue := false
+var _terminal_seen := false
 var _alarm_wait := 0.0
 var _overloaded := false
 
@@ -41,10 +42,8 @@ func _notification(what: int) -> void:
 
 func present(view: Dictionary, delta: float) -> void:
 	# Advance even when silent, so a muted or background event won't be replayed.
-	var event_id := int(view.get("event_id", 0))
-	var is_new := event_id > _seen_event
-	var restarted := event_id < _seen_event
-	_seen_event = event_id
+	var restarted := int(view.get("event_id", 0)) < _seen_event
+	var kind := _take_cue(view)
 	if _window == null:
 		return
 	var screen := String(view.get("screen", "briefing"))
@@ -55,7 +54,6 @@ func present(view: Dictionary, delta: float) -> void:
 		_silence()
 		return
 
-	var kind := String(view.get("event_kind", "")) if is_new else ""
 	var terminal := _is_terminal(kind, String(view.get("phase", "")))
 	if screen == "running":
 		_ensure_audio()
@@ -70,6 +68,24 @@ func present(view: Dictionary, delta: float) -> void:
 		_ensure_audio()
 	if not kind.is_empty():
 		_play_cue(kind, terminal)
+
+
+func _take_cue(view: Dictionary) -> String:
+	# Consume the shared event before device/focus checks. Silence never re-arms
+	# a terminal; only leaving the voyage/debrief or a fresh live phase does.
+	var event_id := int(view.get("event_id", 0))
+	var is_new := event_id > _seen_event
+	_seen_event = event_id
+	var screen := String(view.get("screen", "briefing"))
+	var phase := String(view.get("phase", ""))
+	if screen not in ["running", "paused", "debrief"] or phase not in ["success", "failed"]:
+		_terminal_seen = false
+	var kind := String(view.get("event_kind", "")) if is_new else ""
+	if _is_terminal(kind, phase):
+		if _terminal_seen:
+			return ""
+		_terminal_seen = true
+	return kind
 
 
 func _drive(view: Dictionary, dt: float) -> void:
@@ -118,7 +134,7 @@ func _update_alarm(tension: float, dt: float) -> void:
 
 func _is_terminal(kind: String, phase: String) -> bool:
 	match kind:
-		"docked", "snap", "timeout", "hull_lost", "cargo_lost", "power_lost":
+		"docked", "snap", "timeout", "hull_lost", "cargo_lost", "power_lost", "flooded":
 			return true
 		"collision":
 			return phase == "failed"
@@ -127,7 +143,7 @@ func _is_terminal(kind: String, phase: String) -> bool:
 
 func _play_cue(kind: String, terminal: bool) -> void:
 	var clip := _cues.get(kind) as AudioStreamWAV
-	if clip == null:
+	if clip == null or _cue == null:
 		return
 	var minor := not terminal and (kind == "collision" or kind == "denied")
 	# Scrapes and refused actions won't interrupt a critical mission cue.
@@ -174,6 +190,8 @@ func _ensure_audio() -> void:
 		"denied": _make_notes([Vector3(341, 326, 0.085), Vector3(0, 0, 0.037), Vector3(252, 230, 0.14)], 0.31),
 		"timeout": _make_notes([Vector3(294, 294, 0.16), Vector3(220, 220, 0.22)], 0.17),
 		"power_lost": _make_notes([Vector3(277, 138, 0.38)], 0.30),
+		# Three descending, separated tones mark loss of buoyancy.
+		"flooded": _make_notes([Vector3(330, 220, 0.18), Vector3(0, 0, 0.05), Vector3(220, 147, 0.22), Vector3(0, 0, 0.05), Vector3(147, 73, 0.34)], 0.28),
 	}
 	# Alternate model labels for structural losses use the same impact cue.
 	_cues["hull_lost"] = _cues["collision"]
