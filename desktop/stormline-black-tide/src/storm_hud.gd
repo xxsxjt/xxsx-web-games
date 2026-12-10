@@ -430,9 +430,9 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 	_notice.visible = not _notice.text.is_empty() and _notice.text != _objective.text
 	_warning.text = _advisory(battery, minf(hull, cargo) if scanned else hull, deadline - elapsed if deadline > 0.0 else INF)
 	_warning.visible = not _warning.text.is_empty()
-	_damage_status.visible = view.has("damage_control")
+	var d: Dictionary = _damage_telemetry(view.get("damage_control"))
+	_damage_status.visible = not d.is_empty()
 	if _damage_status.visible:
-		var d: Dictionary = view.damage_control
 		_damage_status.text = "动力响应 %.1f%% · 油门耗电 ×%.2f\n进水 %.1f%% · 入流 %.2f/s · G 泵%s\n破口 %.2f / 临封 %.2f · 包 %d · H 封堵 %s" % [
 			float(d.propulsion_response) * 100.0, float(d.propulsion_energy_multiplier), float(d.water),
 			float(d.inflow), "运行 -%.2f电/s" % float(d.pump_draw) if d.pump_active else ("待机" if d.pump_on else "关闭"),
@@ -453,9 +453,9 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 	var profile := clampi(int(view.get("power", 0)), 0, POWER_NAMES.size() - 1)
 	var rope_length := float(view.get("rope_length", 0.0))
 	_power.text = "[%d] %s   /   %s" % [profile + 1, POWER_NAMES[profile], "慢车" if bool(view.get("speed_mode", false)) else "常速"]
-	_energy_status.visible = view.has("energy_budget")
+	var rate: Dictionary = _energy_telemetry(view.get("energy_budget"))
+	_energy_status.visible = not rate.is_empty()
 	if _energy_status.visible:
-		var rate: Dictionary = view.energy_budget.rate
 		_energy_status.text = "上步耗电 %.2f/s\n含进水 +%.2f · 水泵 %.2f" % [float(rate.total), float(rate.flood), float(rate.pump)]
 	_rig.visible = in_expedition
 	if in_expedition:
@@ -511,6 +511,39 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 		radar_view["target_visible"] = bool(view.get("target_visible", true))
 	_radar.set_snapshot(radar_view)
 	_present_dock(view, towing and scanned, harbor, float(view.get("harbor_radius", contract.get("harbor_radius", 0.0))), position, velocity)
+
+
+## Optional readouts follow the absent-block lifecycle: hide just that row.
+## Validate only consumed fields; do not mutate snapshots or validate game rules.
+func _telemetry_fields(value: Variant, numbers: Array, flags: Array = []) -> Dictionary:
+	if not value is Dictionary:
+		return {}
+	for key: String in numbers:
+		if not _telemetry_number(value.get(key)):
+			return {}
+	for key: String in flags:
+		if not value.get(key) is bool:
+			return {}
+	return value
+
+
+func _telemetry_number(value: Variant) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and float(value) >= 0.0
+
+
+func _damage_telemetry(value: Variant) -> Dictionary:
+	var damage: Dictionary = _telemetry_fields(value, ["propulsion_response", "propulsion_energy_multiplier",
+		"water", "inflow", "pump_draw", "breach", "sealed", "kits", "patch_progress"], ["pump_on", "pump_active"])
+	# patches_used already has a neutral default in the existing guidance.
+	if not damage.is_empty() and not _telemetry_number(damage.get("patches_used", 0)):
+		return {}
+	return damage
+
+
+func _energy_telemetry(value: Variant) -> Dictionary:
+	if not value is Dictionary:
+		return {}
+	return _telemetry_fields(value.get("rate"), ["total", "flood", "pump"])
 
 
 func _present_navigation(nav: Dictionary) -> void:
