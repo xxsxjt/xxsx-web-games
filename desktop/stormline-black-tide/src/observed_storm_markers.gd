@@ -22,16 +22,18 @@ func clear() -> void:
 
 
 ## The sole full-snapshot boundary. Never copies unknown/hidden fields.
-static func sample(public: Dictionary) -> Dictionary:
-	var result := {}
+static func sample(public: Variant) -> Dictionary:
+	var result: Dictionary = {}
+	if not public is Dictionary:
+		return result
 	for key: String in FIELDS:
 		if public.has(key):
 			result[key] = public[key]
 	return result
 
 
-static func normalize(value: Dictionary) -> Dictionary:
-	if value.size() != FIELDS.size():
+static func normalize(value: Variant) -> Dictionary:
+	if not value is Dictionary or value.size() != FIELDS.size():
 		return {}
 	for key: String in FIELDS:
 		if not value.has(key):
@@ -57,7 +59,7 @@ static func normalize(value: Dictionary) -> Dictionary:
 		"storm": float(value.storm) + 0.0, "wind": wind + Vector2.ZERO, "event": value.event.strip_edges()}
 
 
-func begin(value: Dictionary) -> bool:
+func begin(value: Variant) -> bool:
 	var point := normalize(value)
 	if point.is_empty():
 		return false
@@ -70,7 +72,7 @@ func begin(value: Dictionary) -> bool:
 ## Both arguments are narrow samples. The caller supplies its CURRENT public
 ## snapshot, so a stale queued observation cannot acquire a current position.
 ## Rejection/duplicates leave every owned field unchanged, including sequence.
-func record(value: Dictionary, current: Dictionary, mode := "expedition", screen := "running", focused := true) -> String:
+func record(value: Variant, current: Variant, mode := "expedition", screen := "running", focused := true) -> String:
 	if mode != "expedition" or screen != "running" or not focused or _identity.is_empty():
 		return "rejected"
 	var point := normalize(value)
@@ -84,12 +86,11 @@ func record(value: Dictionary, current: Dictionary, mode := "expedition", screen
 	point.erase("phase")
 	point["sequence"] = _sequence
 	_records.append(point)
-	if _records.size() > CAPACITY:
+	var evicted: bool = _records.size() > CAPACITY
+	if evicted:
 		_records.pop_front()
-		_trend_records = _trends.observe(_records)
-		return "evicted"
 	_trend_records = _trends.observe(_records)
-	return "recorded"
+	return "evicted" if evicted else "recorded"
 
 
 func view() -> Dictionary:

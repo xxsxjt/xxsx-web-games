@@ -68,7 +68,8 @@ func present(view: Dictionary) -> void:
 		_tab = "chart"
 	_view = view.duplicate()
 	# Retain the parallel records/trends as one isolated presentation snapshot.
-	_view["storm_markers"] = view.get("storm_markers", {}).duplicate(true)
+	var markers: Variant = view.get("storm_markers")
+	_view["storm_markers"] = markers.duplicate(true) if markers is Dictionary else {}
 	_screen = next
 	show()
 	_rebuild(same_page)
@@ -548,28 +549,38 @@ func _build_segments(body: VBoxContainer) -> void:
 
 ## Shares the existing long-label layout with the running cockpit. The parallel
 ## array is keyed by sequence as well as index; a stale/misaligned row is neutral.
-static func storm_marker_text(projection: Dictionary, compact: bool = false) -> String:
-	if projection.is_empty():
+static func storm_marker_text(projection: Variant, compact: bool = false) -> String:
+	if not projection is Dictionary or projection.is_empty():
 		return ""
 	var raw_records: Variant = projection.get("records", [])
 	var raw_trends: Variant = projection.get("trends", [])
-	var records: Array = raw_records.duplicate(true) if raw_records is Array else []
-	var trends: Array = raw_trends.duplicate(true) if raw_trends is Array else []
+	# Formatting only reads these rows; ownership is isolated by present().
+	var records: Array = raw_records if raw_records is Array else []
+	var trends: Array = raw_trends if raw_trends is Array else []
+	var aligned: bool = records.size() == trends.size()
 	if records.is_empty():
 		return "观测风暴标记 · O记录船位\n趋势待观察"
 	var lines := PackedStringArray()
 	if not compact:
-		lines.append(String(projection.get("text", "观测风暴标记")))
+		var text: Variant = projection.get("text")
+		lines.append(text if text is String else "观测风暴标记")
 		lines.append("船位标记趋势（非预测／安全保证）")
+	var described: bool = false
 	for index in range(records.size() - 1 if compact else 0, records.size()):
 		if not records[index] is Dictionary:
 			continue
 		var point: Dictionary = records[index]
-		var raw_trend: Variant = trends[index] if index < trends.size() else null
+		var sequence: Variant = point.get("sequence")
+		if not sequence is int or sequence <= 0:
+			continue
+		var raw_trend: Variant = trends[index] if aligned else null
 		var trend: Dictionary = raw_trend if raw_trend is Dictionary else {}
-		if trend.get("sequence", 0) != point.get("sequence", -1):
+		if not trend.get("sequence") is int or trend.sequence != sequence:
 			trend = {}
-		lines.append("船位标记 #%d%s\n%s" % [int(point.get("sequence", 0)), " · O记录" if compact else "", MarkerTrends.describe(trend)])
+		lines.append("船位标记 #%d%s\n%s" % [sequence, " · O记录" if compact else "", MarkerTrends.describe(trend)])
+		described = true
+	if not described:
+		lines.append("趋势待观察")
 	return "\n".join(lines)
 
 

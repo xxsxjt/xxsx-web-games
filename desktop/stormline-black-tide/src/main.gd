@@ -92,6 +92,10 @@ func _ready() -> void:
 	_publish(0.0, true)
 
 
+func _exit_tree() -> void:
+	storm_markers.clear()
+
+
 func _physics_process(delta: float) -> void:
 	if screen != "running":
 		return

@@ -501,10 +501,13 @@ func _present_segments(view: Dictionary, in_expedition: bool) -> void:
 	var observed: Dictionary = view.segments
 	var active: Dictionary = observed.active
 	_segment_status.text = "航段未开始 · 已留 %d/6" % observed.records.size() if active.is_empty() else "航段观察中 · %s\n逐步行程 %s" % [Segments.reading(float(active.elapsed_s), "秒"), Segments.reading(float(active.distance_m), "米")]
-	var markers: Dictionary = view.get("storm_markers", {}).duplicate(true)
-	_segment_status.tooltip_text = String(markers.get("text", ""))
-	if not markers.is_empty():
-		_segment_status.text += "\n" + String(view.get("storm_marker_summary", ""))
+	var raw_markers: Variant = view.get("storm_markers")
+	var markers: Dictionary = raw_markers if raw_markers is Dictionary else {}
+	var marker_text: Variant = markers.get("text")
+	_segment_status.tooltip_text = marker_text if marker_text is String else ""
+	var summary: Variant = view.get("storm_marker_summary")
+	if not markers.is_empty() and summary is String:
+		_segment_status.text += "\n" + summary
 	var running := String(view.get("screen", "")) == "running"
 	_segment_buttons.start.disabled = not running or not active.is_empty()
 	_segment_buttons.finish.disabled = not running or active.is_empty()

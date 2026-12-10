@@ -69,6 +69,7 @@ func _init() -> void:
 	_bounds_and_replay(observer)
 	_stage46_transitions_and_references()
 	_stage46_invalid_reference_fallback()
+	_stage47_boundary_recovery()
 	print("Stormline storm marker trends: %d checks, %d failures; public records and identified synthetic updates; no app or human play." % [checks, failures])
 	quit(0 if failures == 0 else 1)
 
@@ -231,3 +232,46 @@ func _check(ok: bool, message: String) -> void:
 	if not ok:
 		failures += 1
 		printerr("FAIL: " + message)
+
+
+func _stage47_boundary_recovery() -> void:
+	var observer := Trends.new()
+	var markers := Markers.new()
+	var sample: Dictionary = {"expedition_token": "voyage", "contract_id": "black-tide", "offer_id": "black-tide-chart-safe", "phase": "approach", "time": 1.0, "position": Vector2.ZERO, "storm": 0.5, "wind": Vector2.ONE, "event": ""}
+	_check(markers.begin(sample) and markers.record(sample, sample) == "recorded", "stage47 establishes real collection baseline")
+	var retained: Dictionary = markers.view()
+	for field: String in Markers.FIELDS:
+		for raw: Variant in [null, true, [], {}, NAN, INF, -INF]:
+			var malformed: Dictionary = sample.duplicate(true)
+			malformed[field] = raw
+			_check(Markers.normalize(malformed).is_empty(), "malformed marker field rejected without coercion: " + field)
+			_check(markers.record(malformed, sample) == "rejected", "malformed observation rejected at collection boundary: " + field)
+			_check(markers.record(sample, malformed) == "rejected", "malformed current snapshot rejected at collection boundary: " + field)
+			_check(not markers.begin(malformed), "failed begin cannot change identity: " + field)
+			_check(markers.view() == retained, "rejected marker field preserves records, trends and FIFO sequence: " + field)
+	for raw: Variant in [null, true, 42, "records", [], {}, PackedStringArray(["record"])]:
+		observer.observe([_point(1, 0.0, Vector2.ZERO)])
+		_check(observer.observe(raw).is_empty() and observer.retained_count() == 0, "empty or invalid container clears disappeared observation baseline")
+		var baseline: Dictionary = observer.observe([_point(1, 5.0, Vector2.ONE)])[0]
+		_check(baseline.reason == "baseline", "reappearance after invalid container cannot bridge history")
+		_stage46_neutral(baseline)
+		_check(Markers.sample(raw).is_empty() and Markers.normalize(raw).is_empty(), "invalid public sample container stays empty")
+		_check(not markers.begin(raw) and markers.record(raw, sample) == "rejected" and markers.record(sample, raw) == "rejected", "invalid collection containers reject all mutation boundaries")
+		_check(markers.view() == retained, "invalid container cannot reset an active collection")
+	# Each public identity component independently prevents carrying old movement.
+	for field: String in ["expedition_token", "contract_id", "offer_id"]:
+		observer.clear()
+		observer.observe([_point(1, 0.0, Vector2.ZERO)])
+		var changed: Dictionary = _point(1, 1.0, Vector2.ONE)
+		changed[field] = "new-identity"
+		var baseline: Dictionary = observer.observe([changed])[0]
+		_check(baseline.reason == "baseline", "identity change is neutral: " + field)
+		_stage46_neutral(baseline)
+		changed.time = 3.0
+		changed.position = Vector2(4, 5)
+		var moved: Dictionary = observer.observe([changed])[0]
+		_check(moved.valid and moved.displacement == Vector2(3, 4) and moved.speed_mps == 2.5, "identity recovery uses only new baseline: " + field)
+		changed.position = Vector2(999, 999)
+		moved.displacement = Vector2(INF, NAN)
+		observer.clear()
+		_check(observer.retained_count() == 0 and observer.observe([_point(1, 8.0, Vector2.ZERO)])[0].reason == "baseline", "clear drops mutated output and all prior identities")
