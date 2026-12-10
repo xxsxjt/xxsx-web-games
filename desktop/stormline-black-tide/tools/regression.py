@@ -42,6 +42,7 @@ SCRIPT_SUITES = (
     "stage58_voyage_review_input", "stage58_voyage_review_input_app",
     "stage59_voyage_review_validation",
     "stage60_resilient_storm_telemetry", "stage60_resilient_storm_telemetry_app",
+    "stage61_survey_completion_range_integrity",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 

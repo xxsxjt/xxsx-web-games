@@ -331,7 +331,8 @@ func step(delta: float, input: Dictionary = {}) -> Dictionary:
 	# candidate once, use both endpoint speeds, then commit that same velocity.
 	var survey_velocity: Vector2 = _integrated_tug_velocity(tug_accel, dt) if taking_tide_sample else Vector2.ZERO
 	if taking_tide_sample:
-		_update_tide_sample(scanning, maxf(initial_speed, survey_velocity.length()), float(profile.sensors), dt)
+		_update_tide_sample(scanning, maxf(initial_speed, survey_velocity.length()), float(profile.sensors), dt,
+			survey_velocity * dt)
 	elif scanning and position.distance_to(cargo_position) <= SCAN_RADIUS and initial_speed < SCAN_SPEED:
 		scan_progress = minf(1.0, scan_progress + dt * (0.23 + float(profile.sensors) * 0.49))
 		if scan_progress >= 1.0:
@@ -466,13 +467,18 @@ func _attach(forward: Vector2) -> void:
 		_emit("tow_attached", "挂索成功。切到 3 稳索返航，注意舱体切弯与缆绳张力。")
 
 
-func _update_tide_sample(sampling: bool, speed: float, sensors: float, dt: float) -> void:
+func _update_tide_sample(sampling: bool, speed: float, sensors: float, dt: float, displacement: Vector2 = Vector2.ZERO) -> void:
 	var station: Vector2 = _tide_stations[_tide_completed]
 	if not sampling or not is_finite(speed) or speed < 0.0 or speed >= Catalog.TIDE_SPEED or position.distance_to(station) > Catalog.TIDE_RADIUS:
 		_tide_hold = 0.0
 		return
 	_tide_hold += dt * (0.52 + 0.48 * sensors) / Catalog.TIDE_WORK
 	if _tide_hold >= 1.0 - 1e-9:
+		# Use the same clamped endpoint that movement commits below, without
+		# moving sample events or changing ordinary pre-movement progression.
+		if _clamp_world(position + displacement).distance_to(station) > Catalog.TIDE_RADIUS:
+			_tide_hold = 0.0
+			return
 		_tide_completed += 1
 		_tide_hold = 0.0
 		_emit("tide_sample", "测站 A 已记录，前往 B 站。" if _tide_completed < _tide_stations.size()
