@@ -34,6 +34,7 @@ SCRIPT_SUITES = (
     "storm_marker_trends", "storm_marker_projection",
     "storm_marker_visual_integration",
     "storm_marker_trends_visual_integration",
+    "observation_integrity",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 
@@ -118,16 +119,28 @@ def isolate_generated_resources(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", required=True, type=Path)
+    parser.add_argument("--suite", action="append", choices=SCRIPT_SUITES,
+                        help="Run only selected registered scripts in registration order; no editor import or smoke_tool")
+    parser.add_argument("--evidence-dir", type=Path,
+                        help="Absolute evidence directory; permits logs/profiles outside the project")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    isolate_generated_resources(root)
+    if args.evidence_dir is None:
+        isolate_generated_resources(root)
     sources = source_hashes(root)
-    evidence = root / "build" / "qa" / dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    evidence = args.evidence_dir or root / "build" / "qa" / dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    if not evidence.is_absolute():
+        parser.error("--evidence-dir must be absolute")
     evidence.mkdir(parents=True, exist_ok=False)
     profile = evidence / "user-profile"
     env = isolated_environment(profile)
     engine_logs = evidence / "engine"
     engine_logs.mkdir()
+    suites = tuple(name for name in SCRIPT_SUITES if not args.suite or name in args.suite)
+
+    def evidence_path(path):
+        return str(path.relative_to(root)) if path.is_relative_to(root) else str(path)
+
     base = [str(args.godot), "--headless", "--audio-driver", "Dummy", "--path", str(root)]
 
     def engine_command(name, *args):
@@ -137,11 +150,12 @@ def main():
                              capture_output=True, text=True, encoding="utf-8", timeout=15)
     if version.returncode or version.stdout.strip() != "4.3.stable.official.77dcf97d8":
         raise SystemExit("Expected official Godot 4.3 stable; received " + version.stdout.strip())
-    jobs = [("import", engine_command("import", "--editor", "--quit"), True)]
+    jobs = [] if args.suite else [("import", engine_command("import", "--editor", "--quit"), True)]
     jobs += [(name, engine_command(name, "--script", f"res://tests/{name}_test.gd"), True)
-             for name in SCRIPT_SUITES]
-    jobs.append(("smoke_tool", [sys.executable, "-B", "-X", "utf8", "-m", "unittest",
-                               "discover", "-s", "tools", "-p", "test_*.py", "-v"], False))
+             for name in suites]
+    if not args.suite:
+        jobs.append(("smoke_tool", [sys.executable, "-B", "-X", "utf8", "-m", "unittest",
+                                   "discover", "-s", "tools", "-p", "test_*.py", "-v"], False))
     results = []
     for name, command, godot_job in jobs:
         started = dt.datetime.now(dt.timezone.utc)
@@ -161,8 +175,8 @@ def main():
         passed = exit_code == 0 and not errors and (engine_log is None or engine_log.is_file())
         result = {"check": name, "exit_code": exit_code, "passed": passed,
                    "started_utc": started.isoformat(), "diagnostic_count": len(errors),
-                   "command": command, "log": str(log.relative_to(root)),
-                   "engine_log": str(engine_log.relative_to(root)) if engine_log else None}
+                   "command": command, "log": evidence_path(log),
+                   "engine_log": evidence_path(engine_log) if engine_log else None}
         results.append(result)
         print(f"{name}: {'PASS' if passed else 'FAIL'} exit={exit_code} diagnostics={len(errors)}", flush=True)
         for line in output.splitlines():
@@ -173,7 +187,8 @@ def main():
     unexpected_player_files = scan_unexpected_player_files(profile)
     score_files = [path for path in unexpected_player_files if "best-contracts" in Path(path).name.lower()]
     summary = {"engine": version.stdout.strip(), "headless_only": True,
-               "isolated_user_profile": str(profile.relative_to(root)), "isolated_profile_score_files": score_files,
+               "isolated_user_profile": evidence_path(profile), "isolated_profile_score_files": score_files,
+               "selected_suites": list(suites), "full_regression": not bool(args.suite),
                "unexpected_player_files": unexpected_player_files,
                "desktop_playtested": False, "checks": results,
                "source_hashes": sources, "sources_unchanged": sources == source_hashes(root),

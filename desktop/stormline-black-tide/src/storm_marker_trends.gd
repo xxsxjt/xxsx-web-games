@@ -75,10 +75,14 @@ static func _compare(previous: Dictionary, point: Dictionary, points: Array[Dict
 	var speed: float = distance / elapsed
 	if not displacement.is_finite() or not is_finite(distance) or not is_finite(speed):
 		return result
+	var bearing: float = fposmod(rad_to_deg(atan2(displacement.x, -displacement.y)), 360.0) if distance > 0.0 else 0.0
+	# Adding 360 to a tiny negative angle can round to the excluded endpoint.
+	if bearing >= 360.0:
+		bearing = 0.0
 	result.merge({"valid": true, "reason": "observed", "elapsed_s": elapsed,
 		"displacement": displacement, "distance_m": distance, "speed_mps": speed,
 		"bearing_valid": distance > 0.0,
-		"bearing_degrees": fposmod(rad_to_deg(atan2(displacement.x, -displacement.y)), 360.0) if distance > 0.0 else 0.0,
+		"bearing_degrees": bearing,
 		"state": "stationary" if speed <= STATIONARY_MPS else "drifting"}, true)
 	# Use the newest OTHER public recorded point in the same voyage as a fixed
 	# reference for both distances. Never use the world origin or a live ship.

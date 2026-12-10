@@ -327,8 +327,11 @@ func step(delta: float, input: Dictionary = {}) -> Dictionary:
 	# E is routed to the active survey station before it can lock the capsule.
 	# Its draw still goes through the same sonar energy budget below.
 	var taking_tide_sample := _tide_completed < _tide_stations.size()
+	# An unfinished survey cannot attach a tow. Calculate its actual free-tug
+	# candidate once, use both endpoint speeds, then commit that same velocity.
+	var survey_velocity: Vector2 = _integrated_tug_velocity(tug_accel, dt) if taking_tide_sample else Vector2.ZERO
 	if taking_tide_sample:
-		_update_tide_sample(scanning, initial_speed, float(profile.sensors), dt)
+		_update_tide_sample(scanning, maxf(initial_speed, survey_velocity.length()), float(profile.sensors), dt)
 	elif scanning and position.distance_to(cargo_position) <= SCAN_RADIUS and initial_speed < SCAN_SPEED:
 		scan_progress = minf(1.0, scan_progress + dt * (0.23 + float(profile.sensors) * 0.49))
 		if scan_progress >= 1.0:
@@ -362,9 +365,7 @@ func step(delta: float, input: Dictionary = {}) -> Dictionary:
 		else:
 			_danger = false
 			overload = maxf(0.0, overload - dt * 0.45)
-	if _tug_mass != 1.0:
-		tug_accel /= _tug_mass
-	velocity = (velocity + tug_accel * dt).limit_length(18.5)
+	velocity = survey_velocity if taking_tide_sample else _integrated_tug_velocity(tug_accel, dt)
 	cargo_velocity = (cargo_velocity + cargo_accel * dt).limit_length(17.0)
 	position = _clamp_world(position + velocity * dt)
 	cargo_position = _clamp_world(cargo_position + cargo_velocity * dt)
@@ -400,6 +401,12 @@ func step(delta: float, input: Dictionary = {}) -> Dictionary:
 	if phase == "return":
 		_update_docking(dt)
 	return snapshot()
+
+
+func _integrated_tug_velocity(accel: Vector2, dt: float) -> Vector2:
+	if _tug_mass != 1.0:
+		accel /= _tug_mass
+	return (velocity + accel * dt).limit_length(18.5)
 
 
 func _update_damage_control(dt: float, input: Dictionary, pre_physics_speed: float) -> void:
@@ -461,7 +468,7 @@ func _attach(forward: Vector2) -> void:
 
 func _update_tide_sample(sampling: bool, speed: float, sensors: float, dt: float) -> void:
 	var station: Vector2 = _tide_stations[_tide_completed]
-	if not sampling or speed >= Catalog.TIDE_SPEED or position.distance_to(station) > Catalog.TIDE_RADIUS:
+	if not sampling or not is_finite(speed) or speed < 0.0 or speed >= Catalog.TIDE_SPEED or position.distance_to(station) > Catalog.TIDE_RADIUS:
 		_tide_hold = 0.0
 		return
 	_tide_hold += dt * (0.52 + 0.48 * sensors) / Catalog.TIDE_WORK

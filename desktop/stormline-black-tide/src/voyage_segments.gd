@@ -61,7 +61,14 @@ func observe(public: Dictionary) -> void:
 		if public.phase in ["success", "failed"]:
 			_retain("terminal")
 		return # presentation/duplicate samples do not change any reading
-	_active.distance_m += Vector2(last.position).distance_to(point.position)
+	# Finite endpoints alone do not guarantee safe Vector2 subtraction/length.
+	var displacement: Vector2 = point.position - last.position
+	var distance: float = displacement.length()
+	var accumulated: float = float(_active.distance_m) + distance
+	if not displacement.is_finite() or not is_finite(distance) or distance < 0.0 or not is_finite(accumulated) or accumulated < 0.0:
+		_active = {}
+		return # discard only this unmeasurable segment; retained records survive
+	_active.distance_m = accumulated
 	if point.energy_spent == null or _active.energy_last == null:
 		_active.energy_available = false
 	elif float(point.energy_spent) < float(_active.energy_last):
@@ -78,9 +85,11 @@ func finish(public: Dictionary) -> bool:
 	var point := _point(public)
 	if point.identity != _active.end.identity or point.time < _active.end.time:
 		return false
+	var serial: int = _serial
 	observe(public)
-	if not _active.is_empty():
-		_retain("manual")
+	if _active.is_empty():
+		return _serial != serial # a terminal retained it, or arithmetic invalidated it
+	_retain("manual")
 	return true
 
 
