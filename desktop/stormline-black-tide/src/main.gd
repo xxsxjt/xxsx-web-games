@@ -98,6 +98,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	storm_markers.clear()
+	voyage_reference.clear()
 
 
 func _physics_process(delta: float) -> void:
@@ -137,7 +138,8 @@ func _advance_simulation(delta: float, controls: Dictionary) -> void:
 	review.observe(view)
 	if mode == "expedition":
 		segments.observe(view)
-		voyage_reference.observe(view)
+		if view.phase not in ["success", "failed"]:
+			voyage_reference.observe(view)
 		_update_navigation_leg(view)
 		_observe_navigation_approach(view)
 	if sim.phase != prior_phase and sim.phase in ["success", "failed"]:
@@ -708,11 +710,18 @@ func _close_deployment(action: String, snapshot: Dictionary, quit_after: bool = 
 		return false
 	_pending = {"action": action, "change": change, "expected": int(expedition_state.revision), "quit_after": quit_after}
 	if action == "settle":
-		voyage_reference.capture(snapshot, segments.view().records, int(expedition_state.revision))
+		_pending["capture"] = snapshot.duplicate(true)
 	return _retry_pending()
 
 
 func _retry_pending() -> bool:
+	# Keep the supplied terminal immutable across a rejected capture. Once captured,
+	# Store retries reuse that exact candidate and never observe or capture again.
+	if _pending.has("capture"):
+		if not voyage_reference.capture(_pending.capture, segments.view().records, int(_pending.expected)):
+			_feedback("尚未入账；航次身份或状态未通过校验。", true)
+			return false
+		_pending.erase("capture")
 	var change: Dictionary = _pending.change
 	if not _save_expedition(change.state, int(_pending.expected), String(change.message)):
 		_feedback("结果待保存，尚未入账。\n" + _expedition_notice, true)

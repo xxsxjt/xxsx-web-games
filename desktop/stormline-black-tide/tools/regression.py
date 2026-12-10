@@ -38,6 +38,7 @@ SCRIPT_SUITES = (
     "stage50_live_storm_marker_trend_progression",
     "navigation_leg_reference", "navigation_leg_reference_app",
     "navigation_approach", "navigation_approach_app",
+    "stage57_terminal_voyage_capture", "stage57_terminal_voyage_capture_app",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 

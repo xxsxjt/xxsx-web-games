@@ -20,6 +20,17 @@ func clear() -> void:
 	_time = -1.0
 
 
+## Internal transaction copy: rejected terminal capture must not consume a sample.
+func _fork() -> RefCounted:
+	var copy = get_script().new()
+	copy._active = _active.duplicate(true)
+	copy._records = _records.duplicate(true)
+	copy._serial = _serial
+	copy._identity = _identity.duplicate()
+	copy._time = _time
+	return copy
+
+
 func start(public: Dictionary) -> bool:
 	if not _active.is_empty() or not _valid(public) or public.phase in ["success", "failed"]:
 		return false

@@ -41,11 +41,19 @@ func observe(public: Dictionary) -> void:
 
 
 func capture(public: Dictionary, records: Array, expected: int) -> bool:
-	if not _candidate.is_empty() or _identity.is_empty() or expected < 0:
+	if _identity.is_empty() or expected < 0:
 		return false
 	if [public.get("expedition_token"), public.get("contract_id"), public.get("offer_id")] != _identity or public.get("phase") not in ["success", "failed"]:
 		return false
-	var measured: Array = _whole.view().records
+	# Validate even when an older terminal record exists. Observe only a copy until
+	# every capture check passes, so bad endpoints cannot discard the live voyage.
+	if not _whole._valid(public):
+		return false
+	var terminal = _whole._fork()
+	terminal.observe(public)
+	if not _candidate.is_empty():
+		return false
+	var measured: Array = terminal.view().records
 	if measured.size() != 1 or measured[0].reason != "terminal" or measured[0].end.time != public.get("time"):
 		return false
 	var whole := _copy_measurement(measured[0])
