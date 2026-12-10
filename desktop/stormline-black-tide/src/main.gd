@@ -12,6 +12,7 @@ const ExpeditionState = preload("res://src/expedition_state.gd")
 const ExpeditionStore = preload("res://src/expedition_store.gd")
 const Catalog = preload("res://src/expedition_catalog.gd")
 const Navigation = preload("res://src/public_navigation.gd")
+const NavigationApproach = preload("res://src/navigation_approach.gd")
 const Segments = preload("res://src/voyage_segments.gd")
 const Reference = preload("res://src/voyage_reference.gd")
 const StormMarkers = preload("res://src/observed_storm_markers.gd")
@@ -50,6 +51,7 @@ var _nav_index := 0
 var _nav_down: Dictionary = {}
 var _nav_leg: Dictionary = {}
 var _nav_leg_view: Dictionary = {}
+var navigation_approach = NavigationApproach.new()
 var segments = Segments.new()
 var _segment_down: Dictionary = {}
 var voyage_reference = Reference.new()
@@ -137,6 +139,7 @@ func _advance_simulation(delta: float, controls: Dictionary) -> void:
 		segments.observe(view)
 		voyage_reference.observe(view)
 		_update_navigation_leg(view)
+		_observe_navigation_approach(view)
 	if sim.phase != prior_phase and sim.phase in ["success", "failed"]:
 		_clear_navigation()
 		screen = "debrief"
@@ -170,6 +173,7 @@ func _publish(delta: float, snap_camera: bool = false) -> void:
 			if screen == "running":
 				_update_navigation_leg(view)
 			hud_view["navigation_leg"] = _nav_leg_view.duplicate(true)
+			hud_view["navigation_approach"] = navigation_approach.view()
 			hud_view["expedition_ui"] = true
 			hud_view["segments"] = segments.view()
 			hud_view["storm_markers"] = storm_markers.view()
@@ -319,11 +323,22 @@ func _clear_navigation() -> void:
 	_nav_index = 0
 	_nav_leg = {}
 	_nav_leg_view = {}
+	navigation_approach.clear()
 
 
 func _establish_navigation_leg(public: Dictionary) -> void:
 	_nav_leg = Navigation.leg_anchor(public, _nav_route, _nav_index)
 	_update_navigation_leg(public)
+	var selected: Dictionary = Navigation.project(public, _nav_route, _nav_index)
+	if bool(selected.active):
+		navigation_approach.begin(_nav_route, _nav_index, selected.get("point"), public.get("position"), public.get("time"))
+	else:
+		navigation_approach.clear()
+
+
+func _observe_navigation_approach(public: Dictionary) -> void:
+	var selected: Dictionary = Navigation.project(public, _nav_route, _nav_index)
+	navigation_approach.observe(_nav_route, _nav_index, selected.get("point"), public.get("position"), public.get("time"))
 
 
 func _update_navigation_leg(public: Dictionary) -> void:
