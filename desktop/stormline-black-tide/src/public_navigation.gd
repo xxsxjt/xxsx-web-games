@@ -80,6 +80,66 @@ static func project(public: Dictionary, route_id: String, index: int) -> Diction
 	return view
 
 
+## Pure directed-line geometry. No clamping, environmental attribution or model reads.
+static func leg_geometry(origin: Variant, target: Variant, position: Variant) -> Dictionary:
+	if not is_point(origin) or not is_point(target) or not is_point(position):
+		return _leg_unavailable("position", "航段参考不可用 · 船位或端点无效")
+	var direction: Vector2 = target - origin
+	var offset: Vector2 = position - origin
+	var length_m: float = direction.length()
+	if not direction.is_finite() or not offset.is_finite() or not is_finite(length_m) or length_m <= 0.0:
+		return _leg_unavailable("geometry", "航段参考不可用 · 端点重合或几何无效")
+	var unit: Vector2 = direction / length_m
+	if not unit.is_finite():
+		return _leg_unavailable("geometry", "航段参考不可用 · 几何无效")
+	var along: float = offset.dot(unit)
+	var cross: float = offset.dot(Vector2(-unit.y, unit.x))
+	var bearing: float = fposmod(rad_to_deg(atan2(unit.x, -unit.y)), 360.0)
+	if not is_finite(along) or not is_finite(cross) or not is_finite(bearing):
+		return _leg_unavailable("geometry", "航段参考不可用 · 几何无效")
+	var bounds: String = "behind" if along < 0.0 else ("beyond" if along > length_m else "within")
+	var side: String = "right" if cross > 0.0 else ("left" if cross < 0.0 else "on")
+	var side_text: String = "右偏 " if cross > 0.0 else ("左偏 " if cross < 0.0 else "在线 ")
+	var bounds_text: String = "起点后方" if bounds == "behind" else ("已越过终点投影" if bounds == "beyond" else "参考段投影内")
+	return {"available": true, "origin": origin, "target": target, "position": position,
+		"bearing_degrees": bearing, "along_m": along, "cross_m": cross, "length_m": length_m,
+		"bounds": bounds, "side": side,
+		"text": "基准 %03d° · 沿线 %s / %sm\n%s%sm · %s" % [roundi(bearing) % 360,
+			_leg_meters(along), _leg_meters(length_m), side_text, _leg_meters(absf(cross)), bounds_text]}
+
+
+## Capture only on an accepted action, or after a saved and initialized departure.
+static func leg_anchor(public: Dictionary, route_id: String, index: int) -> Dictionary:
+	var selected: Dictionary = project(public, route_id, index)
+	if not bool(selected.active) or not leg_geometry(public.get("position"), selected.get("point"), public.get("position")).available:
+		return {}
+	return {"origin": public.position, "target": selected.point, "route_id": route_id, "index": index}
+
+
+## Resolve identity before position: losing a target permanently invalidates its anchor.
+static func project_leg(public: Dictionary, anchor: Dictionary, route_id: String, index: int) -> Dictionary:
+	if anchor.is_empty():
+		return _leg_unavailable("unselected", "航段参考未建立 · 请选点")
+	if not anchor.get("route_id") is String or not anchor.get("index") is int \
+		or anchor.route_id != route_id or anchor.index != index \
+		or not is_point(anchor.get("origin")) or not is_point(anchor.get("target")):
+		return _leg_unavailable("target", "航段参考已失效 · 请重新选点")
+	var selected: Dictionary = project(public, route_id, index)
+	if not bool(selected.active) or selected.get("point") != anchor.target:
+		return _leg_unavailable("target", "航段参考已失效 · 请重新选点")
+	return leg_geometry(anchor.origin, anchor.target, public.get("position"))
+
+
+static func _leg_unavailable(reason: String, text: String) -> Dictionary:
+	return {"available": false, "reason": reason, "text": text}
+
+
+static func _leg_meters(value: float) -> String:
+	if value != 0.0 and absf(value) < 0.1:
+		return "-<0.1" if value < 0.0 else "<0.1"
+	return "%.1f" % value
+
+
 static func _point(label: String, position: Vector2) -> Dictionary:
 	return {"label": label, "position": position}
 

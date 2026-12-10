@@ -101,6 +101,9 @@ var _review_view: Dictionary = {}
 var _navigation_panel: PanelContainer
 var _navigation_summary: Label
 var _navigation_detail: Label
+var _navigation_leg: Label
+var _navigation_note: Label
+var _navigation_fitting := false
 var _navigation_pick: OptionButton
 var _navigation_ids: Array[String] = []
 var _segment_panel: PanelContainer
@@ -337,7 +340,9 @@ func _build_live() -> void:
 	for pair in [["换线 N", "cycle"], ["下一点 B", "advance"], ["清空 C", "clear"]]:
 		var button := _button(commands, pair[0], navigation_requested.emit.bind(pair[1], ""), false, Vector2(0, 34))
 		button.focus_mode = Control.FOCUS_NONE
-	_label(nav, "参考环≠拖缆／安全走廊 · 手动驾驶", 16, DIM, true)
+	_navigation_leg = _label(nav, "", 16, TEAL, true)
+	_navigation_leg.hide()
+	_navigation_note = _label(nav, "参考环≠拖缆／安全走廊 · 手动驾驶", 16, DIM, true)
 	_segment_panel = _panel(_live, true)
 	_segment_panel.anchor_left = 0.5
 	_segment_panel.anchor_right = 0.5
@@ -354,12 +359,35 @@ func _build_live() -> void:
 		_segment_buttons[pair[1]] = button
 	_label(segment_box, "仅本航 · 最近6段替旧 · P查看／比较", 16, DIM, true)
 	_segment_panel.hide()
+	_navigation_panel.resized.connect(_fit_navigation_cards)
+	_segment_panel.resized.connect(_fit_navigation_cards)
+	_live.resized.connect(_fit_navigation_cards)
+
+
+func _fit_navigation_cards() -> void:
+	if _navigation_fitting:
+		return
+	_navigation_fitting = true
+	var nav_bottom: float = _navigation_panel.position.y + _navigation_panel.get_combined_minimum_size().y
+	var segment_top: float = maxf(229.0, nav_bottom + 12.0)
+	var segment_height: float = _segment_panel.get_combined_minimum_size().y
+	_segment_panel.position = Vector2(_segment_panel.position.x, segment_top)
+	_segment_panel.size = Vector2(400.0, segment_height)
+	var bottom: float = segment_top + segment_height if _segment_panel.visible else nav_bottom
+	_dock.position = Vector2(_dock.position.x, maxf(_live.size.y * 0.5 + 2.0, bottom + 12.0))
+	_dock.size = Vector2(400.0, maxf(180.0, _dock.get_combined_minimum_size().y))
+	_navigation_fitting = false
 
 func _present_live(view: Dictionary, contract: Dictionary) -> void:
 	_present_navigation(view.get("navigation", {}))
+	_navigation_leg.visible = bool(view.get("expedition_ui", false)) and view.has("navigation_leg")
+	var leg: Dictionary = _dictionary(view.get("navigation_leg", {}))
+	_navigation_leg.text = String(leg.get("text", "航段参考未建立 · 请选点")) if _navigation_leg.visible else ""
+	_navigation_note.text = "起点=选点／手动下一点时船位；预选在开航后建立。手动驾驶与 B 切点；参考线／环≠安全走廊。" if _navigation_leg.visible else "参考环≠拖缆／安全走廊 · 手动驾驶"
 	var expedition := _dictionary(view.get("expedition", {}))
 	var in_expedition := not expedition.is_empty()
 	_present_segments(view, in_expedition)
+	_fit_navigation_cards()
 	var phase := String(view.get("phase", "approach"))
 	var scanned := bool(view.get("scanned", false))
 	var towing := bool(view.get("tow_attached", false))

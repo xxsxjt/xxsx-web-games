@@ -48,6 +48,8 @@ var _work_order: Array = []
 var _nav_route := ""
 var _nav_index := 0
 var _nav_down: Dictionary = {}
+var _nav_leg: Dictionary = {}
+var _nav_leg_view: Dictionary = {}
 var segments = Segments.new()
 var _segment_down: Dictionary = {}
 var voyage_reference = Reference.new()
@@ -134,6 +136,7 @@ func _advance_simulation(delta: float, controls: Dictionary) -> void:
 	if mode == "expedition":
 		segments.observe(view)
 		voyage_reference.observe(view)
+		_update_navigation_leg(view)
 	if sim.phase != prior_phase and sim.phase in ["success", "failed"]:
 		_clear_navigation()
 		screen = "debrief"
@@ -164,6 +167,9 @@ func _publish(delta: float, snap_camera: bool = false) -> void:
 		var hud_view := view.duplicate()
 		hud_view["navigation"] = Navigation.project(view, _nav_route, _nav_index)
 		if mode == "expedition":
+			if screen == "running":
+				_update_navigation_leg(view)
+			hud_view["navigation_leg"] = _nav_leg_view.duplicate(true)
 			hud_view["expedition_ui"] = true
 			hud_view["segments"] = segments.view()
 			hud_view["storm_markers"] = storm_markers.view()
@@ -311,6 +317,19 @@ func _input(event: InputEvent) -> void:
 func _clear_navigation() -> void:
 	_nav_route = ""
 	_nav_index = 0
+	_nav_leg = {}
+	_nav_leg_view = {}
+
+
+func _establish_navigation_leg(public: Dictionary) -> void:
+	_nav_leg = Navigation.leg_anchor(public, _nav_route, _nav_index)
+	_update_navigation_leg(public)
+
+
+func _update_navigation_leg(public: Dictionary) -> void:
+	_nav_leg_view = Navigation.project_leg(public, _nav_leg, _nav_route, _nav_index)
+	if _nav_leg_view.get("reason", "") == "target":
+		_nav_leg = {}
 
 
 func _on_segment_action(action: String) -> void:
@@ -339,15 +358,20 @@ func _navigation_public() -> Dictionary:
 func _on_navigation_action(action: String, value: String) -> void:
 	if screen != "running" and not (mode == "expedition" and screen == "dock" and _confirmation.is_empty() and _pending.is_empty() and not _expedition_conflict):
 		return
-	var options := Navigation.routes(_navigation_public())
+	var public: Dictionary = _navigation_public()
+	var options := Navigation.routes(public)
+	var accepted := false
 	match action:
 		"clear": _clear_navigation()
-		"advance": _nav_index = mini(_nav_index + 1, 3)
+		"advance":
+			accepted = bool(Navigation.project(public, _nav_route, _nav_index).active)
+			_nav_index = mini(_nav_index + 1, 3)
 		"select":
 			for option: Dictionary in options:
 				if option.id == value:
 					_nav_route = value
 					_nav_index = 0
+					accepted = true
 		"cycle":
 			var next := 0
 			for i in range(options.size()):
@@ -356,6 +380,9 @@ func _on_navigation_action(action: String, value: String) -> void:
 			if not options.is_empty():
 				_nav_route = String(options[next].id)
 				_nav_index = 0
+				accepted = true
+	if accepted and mode == "expedition" and screen == "running":
+		_establish_navigation_leg(public)
 	if mode == "expedition" and screen == "dock":
 		_present_expedition()
 	_publish(0.0)
@@ -633,6 +660,7 @@ func _launch_expedition() -> void:
 	voyage_reference.begin(sim.snapshot(), String(spec.contract.name))
 	storm_markers.begin(StormMarkers.sample(sim.snapshot()))
 	screen = "running"
+	_establish_navigation_leg(sim.snapshot())
 	_terminal = {}
 	_tow_queued = false
 	_pump_queued = false
