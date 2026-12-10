@@ -131,10 +131,4 @@ static func _number(value: Variant) -> bool:
 
 
 static func _text(value: Variant, limit: int) -> bool:
-	if not value is String or value.length() > limit:
-		return false
-	for index in value.length():
-		var code: int = value.unicode_at(index)
-		if code < 32 or (code >= 127 and code <= 159) or code in [0x00ad, 0x061c, 0x180e, 0xfeff] or (code >= 0x200b and code <= 0x200f) or (code >= 0x2028 and code <= 0x202e) or (code >= 0x2060 and code <= 0x206f) or (code >= 0xfff9 and code <= 0xfffb):
-			return false
-	return true
+	return Trends.accepts_text(value, limit)

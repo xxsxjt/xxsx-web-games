@@ -70,6 +70,7 @@ func _init() -> void:
 	_stage46_transitions_and_references()
 	_stage46_invalid_reference_fallback()
 	_stage47_boundary_recovery()
+	_stage51_text_boundaries()
 	print("Stormline storm marker trends: %d checks, %d failures; public records and identified synthetic updates; no app or human play." % [checks, failures])
 	quit(0 if failures == 0 else 1)
 
@@ -275,3 +276,128 @@ func _stage47_boundary_recovery() -> void:
 		moved.displacement = Vector2(INF, NAN)
 		observer.clear()
 		_check(observer.retained_count() == 0 and observer.observe([_point(1, 8.0, Vector2.ZERO)])[0].reason == "baseline", "clear drops mutated output and all prior identities")
+
+
+func _stage51_text_boundaries() -> void:
+	# Explicit independent oracles: forbidden singletons/range endpoints,
+	# with permitted neighbours EMBEDDED so edge-whitespace rules stay separate.
+	# Godot cannot materialize NUL through chr/decoding/index replacement;
+	# assert that construction boundary and exercise its actual empty String.
+	_check(String.chr(0).is_empty(), "Godot NUL construction yields an empty String, not an embedded character")
+	var characters: Array = [
+		[0x0001, false], [0x001f, false], [0x0020, true],
+		[0x007e, true], [0x007f, false], [0x009f, false], [0x00a0, true],
+		[0x00ac, true], [0x00ad, false], [0x00ae, true],
+		[0x061b, true], [0x061c, false], [0x061d, true],
+		[0x180d, true], [0x180e, false], [0x180f, true],
+		[0x200a, true], [0x200b, false], [0x200f, false], [0x2010, true],
+		[0x2027, true], [0x2028, false], [0x202e, false], [0x202f, true],
+		[0x205f, true], [0x2060, false], [0x206f, false], [0x2070, true],
+		[0xfefe, true], [0xfeff, false], [0xff00, true],
+		[0xfff8, true], [0xfff9, false], [0xfffb, false], [0xfffc, true],
+		[0x1f30a, true],
+	]
+	# label, raw Variant, identity accepted, event accepted, expected event output.
+	var cases: Array = [
+		["NUL construction boundary", String.chr(0), false, true, ""],
+		["Chinese", "黑潮公开观测", true, true, "黑潮公开观测"],
+		["leading space", " 航次", false, true, "航次"],
+		["trailing space", "航次 ", false, true, "航次"],
+		["both edges", " 航次 ", false, true, "航次"],
+		["spaces only", "   ", false, true, ""],
+		["control whitespace", "\t航次\n", false, false, ""],
+		["trim at raw limit", " " + "潮".repeat(119), false, true, "潮".repeat(119)],
+		["trim cannot rescue overflow", " " + "潮".repeat(120), false, false, ""],
+	]
+	for character: Array in characters:
+		var code: int = int(character[0])
+		var text: String = "A" + String.chr(code) + "Z"
+		_check(text.length() == 3 and text.unicode_at(1) == code, "Unicode fixture U+%04X retains its codepoint" % code)
+		cases.append(["U+%04X" % code, text, bool(character[1]), bool(character[1]), text])
+	for boundary: Array in [[0, false, true], [1, true, true], [119, true, true], [120, true, true], [121, true, false], [127, true, false], [128, true, false], [129, false, false]]:
+		var text: String = "潮".repeat(int(boundary[0]))
+		cases.append(["length %d" % int(boundary[0]), text, bool(boundary[1]), bool(boundary[2]), text])
+	for wrong_type: Variant in [null, true, false, 7, 7.0, &"voyage", NodePath("voyage"), [], {}, PackedStringArray(["voyage"]), Vector2.ONE]:
+		cases.append(["Variant type %d" % typeof(wrong_type), wrong_type, false, false, ""])
+	for entry: Array in cases:
+		for field: String in ["expedition_token", "contract_id", "offer_id", "event"]:
+			var accepted: bool = bool(entry[3] if field == "event" else entry[2])
+			_stage51_text_case(field, entry[1], accepted, str(entry[4]), str(entry[0]) + " / " + field)
+
+
+func _stage51_text_case(field: String, value: Variant, accepted: bool, event_output: String, context: String) -> void:
+	var markers := Markers.new()
+	var seed: Dictionary = {"expedition_token": "voyage", "contract_id": "black-tide", "offer_id": "black-tide-chart-safe",
+		"phase": "approach", "time": 0.0, "position": Vector2.ZERO, "storm": 0.5, "wind": Vector2.ONE, "event": "公开事件"}
+	_check(markers.begin(seed) and markers.record(seed, seed) == "recorded", context + " real collection starts")
+	var current: Dictionary = seed.duplicate(true)
+	current.time = 1.0
+	current.position = Vector2(3, 4)
+	_check(markers.record(current, current) == "recorded" and markers.view().trends[1].valid, context + " retains a measured trend before rejection")
+	var retained: Dictionary = markers.view()
+	current.time = 2.0
+	current.position = Vector2(6, 8)
+	var sample: Dictionary = current.duplicate(true)
+	sample[field] = value
+	var original: Dictionary = sample.duplicate(true)
+	var normalized: Dictionary = Markers.normalize(sample)
+	_check(not normalized.is_empty() == accepted, context + " explicit normalize oracle")
+	if accepted:
+		var expected: Dictionary = sample.duplicate(true)
+		if field == "event":
+			expected.event = event_output
+		_check(normalized == expected, context + " exact accepted output, only event edges trimmed")
+		_check(markers.begin(sample) and markers.record(sample, sample) == "recorded", context + " accepted begin and record")
+		expected.erase("phase")
+		expected.sequence = 1
+		var projected: Dictionary = markers.view()
+		_check(projected.records == [expected] and projected.count == 1 and projected.evicted == 0 and projected.trends[0].reason == "baseline", context + " exact record shape and fresh collection baseline")
+	else:
+		_check(not markers.begin(sample) and markers.view() == retained, context + " rejected begin preserves records/trends/counters/identity")
+		_check(markers.record(sample, sample) == "rejected" and markers.view() == retained, context + " rejected pair preserves collection")
+		_check(markers.record(sample, current) == "rejected" and markers.view() == retained, context + " rejected observation preserves collection")
+		_check(markers.record(current, sample) == "rejected" and markers.view() == retained, context + " rejected current preserves collection")
+		_check(markers.record(current, current) == "recorded", context + " original identity and clock still accept next observation")
+		var continued: Dictionary = markers.view()
+		_check(continued.count == 3 and continued.evicted == 0 and continued.records[2].sequence == 3 and continued.trends[2].valid and continued.trends[2].elapsed_s == 1.0 and continued.trends[2].displacement == Vector2(3, 4), context + " sequence and measured predecessor survive every rejection")
+	_check(sample == original, context + " collection never mutates caller input")
+	# The observer intentionally ignores event/storm/wind: its record contract
+	# stays narrower than collection validation, in BOTH legacy and FIFO modes.
+	for ordered: bool in [false, true]:
+		var observer := Trends.new()
+		var point: Dictionary = sample.duplicate(true)
+		point.erase("phase")
+		point.sequence = 2 if ordered else 1
+		var point_before: Dictionary = point.duplicate(true)
+		var observer_accepts: bool = accepted or field == "event"
+		var prior: Dictionary = point.duplicate(true) if observer_accepts else seed.duplicate(true)
+		prior.time = 0.0
+		prior.position = Vector2.ZERO
+		prior.sequence = 1
+		var first: Array[Dictionary] = observer.observe([prior], true) if ordered else observer.observe([prior])
+		_check(first[0].reason == "baseline" and observer.retained_count() == 1, context + " observer baseline / ordered=%s" % ordered)
+		var result: Array[Dictionary] = observer.observe([point], true) if ordered else observer.observe([point])
+		if observer_accepts:
+			_check(result[0].valid and result[0].elapsed_s == 2.0 and result[0].displacement == Vector2(6, 8) and result[0].distance_m == 10.0 and result[0].speed_mps == 5.0, context + " observer accepts unchanged record contract")
+			result[0].displacement = Vector2(999, 999)
+			var next: Dictionary = point.duplicate(true)
+			next.sequence = 3 if ordered else 1
+			next.time = 3.0
+			next.position = Vector2(9, 12)
+			var advanced: Array[Dictionary] = observer.observe([next], true) if ordered else observer.observe([next])
+			_check(advanced[0].valid and advanced[0].elapsed_s == 1.0 and advanced[0].displacement == Vector2(3, 4), context + " returned mutation cannot alter next comparison")
+		else:
+			_check(result[0].reason == "invalid_sample" and observer.retained_count() == 0, context + " invalid identity drops retained baseline")
+			_stage46_neutral(result[0])
+			var recovery: Dictionary = prior.duplicate(true)
+			recovery.sequence = 3 if ordered else 1
+			recovery.time = 3.0
+			recovery.position = Vector2(3, 4)
+			var fresh: Array[Dictionary] = observer.observe([recovery], true) if ordered else observer.observe([recovery])
+			_check(fresh[0].reason == "baseline" and not fresh[0].valid and observer.retained_count() == 1, context + " recovery starts a fresh baseline")
+			recovery.sequence = 4 if ordered else 1
+			recovery.time = 5.0
+			recovery.position = Vector2(6, 8)
+			var recovered: Array[Dictionary] = observer.observe([recovery], true) if ordered else observer.observe([recovery])
+			_check(recovered[0].valid and recovered[0].elapsed_s == 2.0 and recovered[0].displacement == Vector2(3, 4) and recovered[0].speed_mps == 2.5, context + " recovery measures only the fresh pair")
+		_check(point == point_before and sample == original, context + " both observer modes preserve caller input")

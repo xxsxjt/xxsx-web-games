@@ -183,18 +183,26 @@ static func _id(raw: Variant) -> int:
 	return 0
 
 
+## Shared character/length policy only; callers own emptiness and edge rules.
+## Inspect the original String without coercion, trimming or normalization.
+static func accepts_text(value: Variant, limit: int) -> bool:
+	if not value is String or value.length() > limit:
+		return false
+	for index in value.length():
+		var code: int = value.unicode_at(index)
+		if code < 32 or (code >= 127 and code <= 159) or code in [0x00ad, 0x061c, 0x180e, 0xfeff] or (code >= 0x200b and code <= 0x200f) or (code >= 0x2028 and code <= 0x202e) or (code >= 0x2060 and code <= 0x206f) or (code >= 0xfff9 and code <= 0xfffb):
+			return false
+	return true
+
+
 static func _normalize(raw: Variant) -> Dictionary:
 	if _id(raw) == 0:
 		return {}
 	var identity: Array[String] = []
 	for field: String in ["expedition_token", "contract_id", "offer_id"]:
 		var value: Variant = raw.get(field)
-		if not value is String or value.is_empty() or value.length() > 128 or value != value.strip_edges():
+		if not accepts_text(value, 128) or value.is_empty() or value != value.strip_edges():
 			return {}
-		for index in value.length():
-			var code: int = value.unicode_at(index)
-			if code < 32 or (code >= 127 and code <= 159) or code in [0x00ad, 0x061c, 0x180e, 0xfeff] or (code >= 0x200b and code <= 0x200f) or (code >= 0x2028 and code <= 0x202e) or (code >= 0x2060 and code <= 0x206f) or (code >= 0xfff9 and code <= 0xfffb):
-				return {}
 		identity.append(value)
 	var time: Variant = raw.get("time")
 	var position: Variant = raw.get("position")
