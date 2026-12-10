@@ -373,10 +373,12 @@ func _on_navigation_action(action: String, value: String) -> void:
 					_nav_index = 0
 					accepted = true
 		"cycle":
+			var starting_route: String = _nav_route
 			var next := 0
 			for i in range(options.size()):
-				if options[i].id == _nav_route:
+				if options[i].id == starting_route:
 					next = (i + 1) % options.size()
+					break
 			if not options.is_empty():
 				_nav_route = String(options[next].id)
 				_nav_index = 0

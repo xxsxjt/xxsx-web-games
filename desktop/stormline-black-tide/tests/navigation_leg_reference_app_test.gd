@@ -1,6 +1,14 @@
 extends "res://tests/public_navigation_app_test.gd"
 ## Also execute the complete retained navigation app suite through its original entry.
 
+# Synthetic public availability only; the real main scene owns every action,
+# key latch and anchor. Presentation is detached while fields are unavailable.
+class CyclingSnapshot extends RefCounted:
+	var public: Dictionary = {}
+
+	func snapshot() -> Dictionary:
+		return public.duplicate(true)
+
 func _run() -> void:
 	_folder = OS.get_environment("TMP").path_join("navigation-leg-%d" % OS.get_process_id())
 	_check(DisplayServer.get_name() == "headless" and DirAccess.make_dir_recursive_absolute(_folder) == OK, "headless isolated leg fixtures")
@@ -62,6 +70,7 @@ func _paid_legacy_journey(path: String) -> void:
 		_check(oracle.step(DT, controls) == sim.snapshot(), "navigation-free oracle agrees during initial departure")
 	app.call("_publish", 0.0)
 	_check(_anchor(app) == initial and sim.snapshot().position != initial.origin, "physical motion and publish retain fixed origin")
+	_deterministic_cycles(app)
 	_native_select(app, "reef-0-1")
 	_check(_anchor(app).origin == sim.snapshot().position and _anchor(app).origin != initial.origin, "explicit native reselection resets to actual current ship")
 	var native_origin: Vector2 = sim.snapshot().position
@@ -113,6 +122,7 @@ func _paid_legacy_journey(path: String) -> void:
 	_press(app, "abandon")
 	_press(app, "confirm")
 	_check(app.get("screen") == "dock" and _anchor(app).is_empty(), "actual return dock clears leg")
+	_check_cycle_cleanup(app, "real dock return")
 	_press(app, "tab_chart")
 	_press(app, "offer_black-tide-survey-safe")
 	_press(app, "tab_navigation")
@@ -122,6 +132,7 @@ func _paid_legacy_journey(path: String) -> void:
 	_check(not _anchor(app).is_empty(), "subsequent paid deployment creates new reference")
 	var metrics: Dictionary = await _sail(app)
 	_check(metrics.view.phase == "success" and _anchor(app).is_empty() and app.get("_nav_route") == "", "real expedition success clears anchor at terminal")
+	_check_cycle_cleanup(app, "real success")
 	_press(app, "dock")
 	_press(app, "tab_chart")
 	var offers: Array = State.offers(_state(app))
@@ -137,6 +148,7 @@ func _paid_legacy_journey(path: String) -> void:
 			if app.get("screen") == "debrief":
 				break
 		_check(sim.snapshot().phase == "failed" and _anchor(app).is_empty(), "real expedition idle failure clears reference")
+		_check_cycle_cleanup(app, "real failure")
 		_press(app, "dock")
 	_press(app, "tab_chart")
 	offers = State.offers(_state(app))
@@ -146,12 +158,14 @@ func _paid_legacy_journey(path: String) -> void:
 		_press(app, "nav_select_harbor")
 	app.call("_on_expedition_action", "reload", "")
 	_check(_anchor(app).is_empty() and app.get("_nav_route") == "", "actual archive reload clears navigation state")
+	_check_cycle_cleanup(app, "real reload")
 	_press(app, "desk")
 	app.call("_on_start_requested")
 	Keys.edge(app.get_viewport(), KEY_N)
 	_check(Sim.CONTRACTS.size() == 3 and not _anchor(app).size() and not app.get("hud").get("_navigation_leg").visible and not app.get("hud").get("_navigation_leg").text.length(), "exact three quickplay contracts retain navigation without new reference text")
 	app.call("_on_restart_requested")
 	_check(_anchor(app).is_empty(), "quick restart clears reference")
+	_check_cycle_cleanup(app, "real quickplay restart/reset")
 	await _close(app)
 
 
@@ -321,3 +335,129 @@ func _native_select(app: Node, id: String) -> void:
 func _native_command(app: Node, index: int) -> void:
 	var pick: OptionButton = app.get("hud").get("_navigation_pick")
 	pick.get_parent().get_child(pick.get_index() + 1).get_child(index).pressed.emit()
+
+
+func _deterministic_cycles(app: Node) -> void:
+	var real_sim = app.get("sim")
+	var real_view: Dictionary = real_sim.snapshot()
+	var saved: Dictionary = {}
+	for field: String in ["world", "hud", "sound", "_nav_route", "_nav_index", "_nav_leg", "_nav_leg_view"]:
+		saved[field] = app.get(field)
+	for field: String in ["world", "hud", "sound"]:
+		app.set(field, null)
+	var fixture := CyclingSnapshot.new()
+	fixture.public = real_view.duplicate(true)
+	fixture.public.hazards = []
+	fixture.public.erase("tide_survey")
+	app.set("sim", fixture)
+	var stations: Array = [real_view.beacon + Vector2(20, 30), real_view.beacon + Vector2(-20, 30)]
+	for ids: Array in [["harbor", "search"], ["harbor", "search", "tide-0"]]:
+		if ids.size() == 3:
+			fixture.public["tide_survey"] = {"stations": stations, "completed": 0}
+		var actual: Array = []
+		for option: Dictionary in Nav.routes(fixture.public):
+			actual.append(option.id)
+		_check(actual == ids, "cycling fixture retains established public catalog order")
+		for start in range(ids.size()):
+			app.call("_on_navigation_action", "select", ids[start])
+			_check_cycle_selection(app, fixture.public, ids[start])
+			for step in range(1, ids.size() * 2 + 1):
+				Keys.edge(app.get_viewport(), KEY_N)
+				_check_cycle_selection(app, fixture.public, ids[(start + step) % ids.size()])
+	# A fresh explicit reselection refreshes its anchor, then N uses that route.
+	app.call("_on_navigation_action", "select", "search")
+	fixture.public.position += Vector2(1, 1)
+	app.call("_on_navigation_action", "select", "search")
+	_check_cycle_selection(app, fixture.public, "search")
+	Keys.edge(app.get_viewport(), KEY_N)
+	_check_cycle_selection(app, fixture.public, "tide-0")
+	# Disappearing current station falls back to the first currently available ID.
+	fixture.public.tide_survey.completed = 1
+	Keys.edge(app.get_viewport(), KEY_N)
+	_check_cycle_selection(app, fixture.public, "harbor")
+	Keys.edge(app.get_viewport(), KEY_N)
+	_check_cycle_selection(app, fixture.public, "search")
+	Keys.edge(app.get_viewport(), KEY_N)
+	_check_cycle_selection(app, fixture.public, "tide-1")
+	fixture.public.tide_survey.completed = 2
+	Keys.edge(app.get_viewport(), KEY_N)
+	_check_cycle_selection(app, fixture.public, "harbor")
+	for repetition in range(2):
+		fixture.public.erase("beacon")
+		Keys.edge(app.get_viewport(), KEY_N)
+		_check_cycle_selection(app, fixture.public, "harbor")
+		fixture.public["beacon"] = real_view.beacon
+		Keys.edge(app.get_viewport(), KEY_N)
+		_check_cycle_selection(app, fixture.public, "search")
+		fixture.public.erase("beacon")
+		Keys.edge(app.get_viewport(), KEY_N)
+		_check_cycle_selection(app, fixture.public, "harbor")
+	fixture.public.erase("harbor")
+	app.call("_update_navigation_leg", fixture.public)
+	var unavailable: Dictionary = _anchor(app).duplicate(true)
+	Keys.edge(app.get_viewport(), KEY_N)
+	_check(app.get("_nav_route") == "harbor" and app.get("_nav_index") == 0 and unavailable.is_empty() and _anchor(app) == unavailable, "no available route retains selection without recreating invalid anchor")
+	app.call("_on_navigation_action", "clear", "")
+	Keys.edge(app.get_viewport(), KEY_N)
+	_check(app.get("_nav_route") == "" and _anchor(app).is_empty(), "empty catalog and absent selection stay empty")
+	fixture.public["harbor"] = real_view.harbor
+	Keys.edge(app.get_viewport(), KEY_N)
+	_check_cycle_selection(app, fixture.public, "harbor")
+	fixture.public.position += Vector2(1, 1)
+	Keys.edge(app.get_viewport(), KEY_N)
+	_check_cycle_selection(app, fixture.public, "harbor")
+	fixture.public["beacon"] = real_view.beacon
+	fixture.public.tide_survey.completed = 0
+	var held: Dictionary = _anchor(app).duplicate(true)
+	app.call("_on_pause_requested")
+	Keys.edge(app.get_viewport(), KEY_N)
+	app.call("_on_navigation_action", "cycle", "")
+	_check(app.get("screen") == "paused" and app.get("_nav_route") == "harbor" and _anchor(app) == held, "paused N and native cycle reject without changing route or anchor")
+	app.call("_on_pause_requested")
+	var event := InputEventKey.new()
+	event.keycode = KEY_N
+	event.pressed = true
+	app.get_viewport().push_input(event)
+	_check_cycle_selection(app, fixture.public, "search")
+	held = _anchor(app).duplicate(true)
+	app.get_viewport().push_input(event)
+	event.echo = true
+	app.get_viewport().push_input(event)
+	_check(app.get("_nav_route") == "search" and _anchor(app) == held, "held press and key echo cannot cycle twice or refresh anchor")
+	event.echo = false
+	app.call("_on_focus_exited")
+	app.get_viewport().push_input(event)
+	app.call("_on_navigation_action", "cycle", "")
+	_check(app.get("screen") == "paused" and app.get("_nav_route") == "search" and _anchor(app) == held, "unfocused N and native cycle leave route and anchor frozen")
+	app.call("_on_pause_requested")
+	app.get_viewport().push_input(event)
+	_check(app.get("_nav_route") == "search" and _anchor(app) == held, "held N after focus resume does not replay")
+	event.pressed = false
+	app.get_viewport().push_input(event)
+	Keys.edge(app.get_viewport(), KEY_N)
+	_check_cycle_selection(app, fixture.public, "tide-0")
+	held = _anchor(app).duplicate(true)
+	app.set("screen", "debrief")
+	Keys.edge(app.get_viewport(), KEY_N)
+	app.call("_on_navigation_action", "cycle", "")
+	_check(app.get("_nav_route") == "tide-0" and _anchor(app) == held, "terminal N and native cycle reject without altering reference")
+	app.set("screen", "running")
+	app.set("sim", real_sim)
+	for field: String in saved:
+		app.set(field, saved[field])
+	app.call("_publish", 0.0)
+	_check(real_sim.snapshot() == real_view, "synthetic availability actions never step or alter actual simulator")
+
+
+func _check_cycle_selection(app: Node, public: Dictionary, expected: String) -> void:
+	var targets: Dictionary = {"harbor": public.get("harbor"), "search": public.get("beacon")}
+	var survey: Dictionary = public.get("tide_survey", {})
+	var stations: Array = survey.get("stations", [])
+	for index in range(stations.size()):
+		targets["tide-%d" % index] = stations[index]
+	_check(app.get("_nav_route") == expected and app.get("_nav_index") == 0, "real N/selection picks exactly the expected route and first point: " + expected)
+	_check(_anchor(app) == {"origin": public.position, "target": targets[expected], "route_id": expected, "index": 0} and bool(_leg(app).get("available", false)), "accepted action establishes matching reference from current public ship: " + expected)
+
+
+func _check_cycle_cleanup(app: Node, label: String) -> void:
+	_check(app.get("_nav_route") == "" and app.get("_nav_index") == 0 and _anchor(app).is_empty() and _leg(app).is_empty(), "cycling selection and both reference caches clear after " + label)
