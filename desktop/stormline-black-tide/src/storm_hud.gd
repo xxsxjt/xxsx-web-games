@@ -236,6 +236,7 @@ func _build_live() -> void:
 	# Keep the harbor card below the navigation and active segment cards in
 	# the free center column. Nesting it in the mission stack makes that stack
 	# hit the systems at small viewports when two-body docking becomes visible.
+	# Allow for the marker summary and the two-line active segment readout.
 	_dock = _panel(_live, true)
 	_dock.anchor_left = 0.5
 	_dock.anchor_right = 0.5
@@ -243,8 +244,8 @@ func _build_live() -> void:
 	_dock.anchor_bottom = 0.5
 	_dock.offset_left = -200.0
 	_dock.offset_right = 200.0
-	_dock.offset_top = -58.0
-	_dock.offset_bottom = 122.0
+	_dock.offset_top = 2.0
+	_dock.offset_bottom = 182.0
 	_dock.custom_minimum_size = Vector2(400.0, 0.0)
 	_dock.hide()
 	var dock_box := _column(_dock, 5)
@@ -500,6 +501,10 @@ func _present_segments(view: Dictionary, in_expedition: bool) -> void:
 	var observed: Dictionary = view.segments
 	var active: Dictionary = observed.active
 	_segment_status.text = "航段未开始 · 已留 %d/6" % observed.records.size() if active.is_empty() else "航段观察中 · %s\n逐步行程 %s" % [Segments.reading(float(active.elapsed_s), "秒"), Segments.reading(float(active.distance_m), "米")]
+	var markers: Dictionary = view.get("storm_markers", {}).duplicate(true)
+	_segment_status.tooltip_text = String(markers.get("text", ""))
+	if not markers.is_empty():
+		_segment_status.text += "\n" + String(view.get("storm_marker_summary", ""))
 	var running := String(view.get("screen", "")) == "running"
 	_segment_buttons.start.disabled = not running or not active.is_empty()
 	_segment_buttons.finish.disabled = not running or active.is_empty()

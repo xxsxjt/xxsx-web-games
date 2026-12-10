@@ -14,6 +14,7 @@ const Catalog = preload("res://src/expedition_catalog.gd")
 const Navigation = preload("res://src/public_navigation.gd")
 const Segments = preload("res://src/voyage_segments.gd")
 const Reference = preload("res://src/voyage_reference.gd")
+const StormMarkers = preload("res://src/observed_storm_markers.gd")
 
 var sim = Sim.new()
 var review = Review.new()
@@ -50,6 +51,8 @@ var _nav_down: Dictionary = {}
 var segments = Segments.new()
 var _segment_down: Dictionary = {}
 var voyage_reference = Reference.new()
+var storm_markers = StormMarkers.new()
+var _marker_down := false
 
 
 func _ready() -> void:
@@ -159,6 +162,8 @@ func _publish(delta: float, snap_camera: bool = false) -> void:
 		if mode == "expedition":
 			hud_view["expedition_ui"] = true
 			hud_view["segments"] = segments.view()
+			hud_view["storm_markers"] = storm_markers.view()
+			hud_view["storm_marker_summary"] = ExpeditionHUD.storm_marker_text(hud_view.storm_markers, true)
 		elif screen == "debrief":
 			# Review is a HUD-only memory view; preserve the world's public projection.
 			hud_view["review"] = review.view()
@@ -168,6 +173,7 @@ func _publish(delta: float, snap_camera: bool = false) -> void:
 
 
 func _reset_mission() -> void:
+	storm_markers.clear()
 	_clear_navigation()
 	segments.clear()
 	voyage_reference.clear()
@@ -261,6 +267,19 @@ func _input(event: InputEvent) -> void:
 	if not event is InputEventKey:
 		return
 	var key: Key = event.keycode if event.keycode != KEY_NONE else event.physical_keycode
+	if key == KEY_O:
+		if not event.pressed:
+			_marker_down = false
+			return
+		if event.echo or _marker_down:
+			return
+		_marker_down = true
+		if mode == "expedition" and screen == "running":
+			var sample: Dictionary = StormMarkers.sample(sim.snapshot())
+			storm_markers.record(sample, sample, mode, screen)
+			_publish(0.0)
+			get_viewport().set_input_as_handled()
+		return
 	if key in [KEY_J, KEY_K, KEY_L]:
 		if not event.pressed:
 			_segment_down.erase(key)
@@ -408,6 +427,7 @@ func _on_expedition_requested() -> void:
 
 
 func _read_expedition() -> void:
+	storm_markers.clear()
 	_clear_navigation()
 	segments.clear()
 	voyage_reference.clear()
@@ -607,6 +627,7 @@ func _launch_expedition() -> void:
 		return
 	segments.clear()
 	voyage_reference.begin(sim.snapshot(), String(spec.contract.name))
+	storm_markers.begin(StormMarkers.sample(sim.snapshot()))
 	screen = "running"
 	_terminal = {}
 	_tow_queued = false
@@ -704,6 +725,7 @@ func _save_expedition(next_state: Dictionary, expected: int, message: String) ->
 
 
 func _enter_dock() -> void:
+	storm_markers.clear()
 	_clear_navigation()
 	segments.clear()
 	voyage_reference.stop()
@@ -758,6 +780,7 @@ func _present_expedition() -> void:
 		"confirmation": _confirmation, "pending": not _pending.is_empty(), "retryable": _pending.has("change"),
 		"pending_state": _pending.get("change", {}).get("state", {}),
 		"terminal": _terminal, "review": review.view(), "segments": segments.view(),
+		"storm_markers": storm_markers.view() if screen in ["paused", "debrief"] else {},
 		"reference": voyage_reference.view(),
 		"voyage": sim.snapshot() if screen == "paused" else {}})
 

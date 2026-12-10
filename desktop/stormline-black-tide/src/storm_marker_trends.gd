@@ -27,6 +27,15 @@ func observe(records: Array) -> Array[Dictionary]:
 		points.append(_normalize(raw))
 	var next: Dictionary = {}
 	var result: Array[Dictionary] = []
+	var references: Array[Dictionary] = []
+	for point: Dictionary in points:
+		if point.is_empty() or int(counts[point.sequence]) != 1:
+			continue
+		var previous: Dictionary = _previous.get(point.sequence, {})
+		if not previous.is_empty() and previous.identity == point.identity:
+			if point.time < previous.time or (point.time == previous.time and point.position != previous.position):
+				continue
+		references.append(point)
 	for index in points.size():
 		var point: Dictionary = points[index]
 		var id: int = _id(records[maxi(0, records.size() - CAPACITY) + index])
@@ -35,18 +44,19 @@ func observe(records: Array) -> Array[Dictionary]:
 			trend.reason = "duplicate_id"
 		elif not point.is_empty():
 			var previous: Dictionary = _previous.get(id, {})
-			next[id] = point
 			if previous.is_empty() or previous.identity != point.identity:
 				trend.reason = "baseline"
 			elif point.time < previous.time:
 				trend.reason = "time_regression"
 			elif point.time == previous.time:
 				trend.reason = "duplicate" if point.position == previous.position else "conflicting_time"
-				if trend.reason == "conflicting_time":
-					next.erase(id)
 			else:
 				# Compute BEFORE replacing the retained observation.
-				trend = _compare(previous, point, points, counts)
+				trend = _compare(previous, point, references, counts)
+			# Only commit a baseline after the transition has been resolved.
+			# Regression restarts at the new time; conflicting/unsafe pairs drop it.
+			if trend.reason not in ["conflicting_time", "unsafe_arithmetic", "invalid_interval"]:
+				next[id] = point
 		result.append(trend)
 	_previous = next
 	return result.duplicate(true)
@@ -55,6 +65,8 @@ func observe(records: Array) -> Array[Dictionary]:
 static func _compare(previous: Dictionary, point: Dictionary, points: Array[Dictionary], counts: Dictionary) -> Dictionary:
 	var result: Dictionary = _neutral(point.sequence, "unsafe_arithmetic")
 	var elapsed: float = point.time - previous.time
+	if not is_finite(elapsed) or elapsed <= 0.0:
+		return _neutral(point.sequence, "invalid_interval")
 	var displacement: Vector2 = point.position - previous.position
 	var distance: float = displacement.length()
 	var speed: float = distance / elapsed
@@ -75,12 +87,13 @@ static func _compare(previous: Dictionary, point: Dictionary, points: Array[Dict
 			reference = candidate
 	if not reference.is_empty():
 		var radial: float = (point.position.distance_to(reference.position) - previous.position.distance_to(reference.position)) / elapsed
-		if is_finite(radial):
-			result.reference_valid = true
-			result.reference_sequence = reference.sequence
-			result.radial_speed_mps = radial
-			if speed > STATIONARY_MPS:
-				result.state = "approaching" if radial < -RADIAL_MPS else ("receding" if radial > RADIAL_MPS else "drifting")
+		if not is_finite(radial):
+			return _neutral(point.sequence, "unsafe_arithmetic")
+		result.reference_valid = true
+		result.reference_sequence = reference.sequence
+		result.radial_speed_mps = radial
+		if speed > STATIONARY_MPS:
+			result.state = "approaching" if radial < -RADIAL_MPS else ("receding" if radial > RADIAL_MPS else "drifting")
 	return result
 
 

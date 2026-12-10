@@ -9,6 +9,7 @@ const State = preload("res://src/expedition_state.gd")
 const Damage = preload("res://src/damage_control.gd")
 const Cockpit = preload("res://src/storm_hud.gd")
 const Segments = preload("res://src/voyage_segments.gd")
+const MarkerTrends = preload("res://src/storm_marker_trends.gd")
 const INK := Color("e9f5fa")
 const MUTED := Color("a9c4d3")
 const TEAL := Color("8bebe0")
@@ -65,7 +66,9 @@ func present(view: Dictionary) -> void:
 	if _screen != next:
 		_review_open = false
 		_tab = "chart"
-	_view = view
+	_view = view.duplicate()
+	# Retain the parallel records/trends as one isolated presentation snapshot.
+	_view["storm_markers"] = view.get("storm_markers", {}).duplicate(true)
 	_screen = next
 	show()
 	_rebuild(same_page)
@@ -529,7 +532,11 @@ func _build_segments(body: VBoxContainer) -> void:
 	if observed.is_empty():
 		return
 	var card := _card(body, "手动航段观察  /  保留 %d / 6" % observed.records.size())
-	_label(card, String(observed.policy), 17, MUTED).name = "SegmentPolicy"
+	var policy: String = String(observed.policy)
+	var markers: Dictionary = _view.get("storm_markers", {})
+	if not markers.is_empty():
+		policy += "\n" + storm_marker_text(markers)
+	_label(card, policy, 17, MUTED).name = "SegmentPolicy"
 	_label(card, String(observed.method), 17, MUTED)
 	if not observed.active.is_empty():
 		_label(card, "活动航段（暂停冻结；恢复后K完成／L取消）\n" + Segments.describe(observed.active), 18, TEAL).name = "SegmentActive"
@@ -537,6 +544,33 @@ func _build_segments(body: VBoxContainer) -> void:
 		_label(card, "暂无完成航段。驾驶中 J 开始、K 完成、L 取消；取消不留记录。", 18, MUTED)
 	for record: Dictionary in observed.records:
 		_label(card, "航段 #%d\n%s" % [int(record.number), Segments.describe(record)], 18).name = "SegmentRecord%d" % int(record.number)
+
+
+## Shares the existing long-label layout with the running cockpit. The parallel
+## array is keyed by sequence as well as index; a stale/misaligned row is neutral.
+static func storm_marker_text(projection: Dictionary, compact: bool = false) -> String:
+	if projection.is_empty():
+		return ""
+	var raw_records: Variant = projection.get("records", [])
+	var raw_trends: Variant = projection.get("trends", [])
+	var records: Array = raw_records.duplicate(true) if raw_records is Array else []
+	var trends: Array = raw_trends.duplicate(true) if raw_trends is Array else []
+	if records.is_empty():
+		return "观测风暴标记 · O记录船位\n趋势待观察"
+	var lines := PackedStringArray()
+	if not compact:
+		lines.append(String(projection.get("text", "观测风暴标记")))
+		lines.append("船位标记趋势（非预测／安全保证）")
+	for index in range(records.size() - 1 if compact else 0, records.size()):
+		if not records[index] is Dictionary:
+			continue
+		var point: Dictionary = records[index]
+		var raw_trend: Variant = trends[index] if index < trends.size() else null
+		var trend: Dictionary = raw_trend if raw_trend is Dictionary else {}
+		if trend.get("sequence", 0) != point.get("sequence", -1):
+			trend = {}
+		lines.append("船位标记 #%d%s\n%s" % [int(point.get("sequence", 0)), " · O记录" if compact else "", MarkerTrends.describe(trend)])
+	return "\n".join(lines)
 
 
 func _add_pending_actions(actions: HBoxContainer) -> void:

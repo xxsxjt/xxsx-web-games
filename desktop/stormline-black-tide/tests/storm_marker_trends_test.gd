@@ -67,6 +67,8 @@ func _init() -> void:
 	_check(observer.retained_count() == 0 and observer.observe([_point(1, 2.0, Vector2.ONE)])[0].reason == "baseline", "disappearance/reappearance never bridges history")
 	_bad_samples(observer)
 	_bounds_and_replay(observer)
+	_stage46_transitions_and_references()
+	_stage46_invalid_reference_fallback()
 	print("Stormline storm marker trends: %d checks, %d failures; public records and identified synthetic updates; no app or human play." % [checks, failures])
 	quit(0 if failures == 0 else 1)
 
@@ -152,6 +154,76 @@ func _point(id: int, time: float, position: Vector2) -> Dictionary:
 	point.sequence = id
 	point.time = time
 	return point
+
+
+func _stage46_transitions_and_references() -> void:
+	var observer := Trends.new()
+	var point: Dictionary = _point(7, 10.25, Vector2(4, -5))
+	_check(observer.observe([point])[0].reason == "baseline" and observer.retained_count() == 1, "stage46 retains first valid snapshot")
+	_check(observer.observe([point])[0].reason == "duplicate", "refresh cannot manufacture a positive interval")
+	var update: Dictionary = observer.observe([_point(7, 12.75, Vector2(-2, 3))])[0]
+	_check(update.valid and update.elapsed_s == 2.5 and update.displacement == Vector2(-6, 8), "fractional interval and signed east/south displacement use retained snapshot")
+	_check(update.distance_m == 10.0 and update.speed_mps == 4.0 and is_equal_approx(update.bearing_degrees, 216.869898), "independent 6-8-10 movement oracle")
+	var third: Dictionary = observer.observe([_point(7, 13.0, Vector2(-2, 2))])[0]
+	_check(third.valid and third.elapsed_s == 0.25 and third.speed_mps == 4.0 and third.bearing_degrees == 0.0, "replacement occurs after second comparison")
+	for interval: float in [0.0, -1.0, NAN, INF]:
+		var previous: Dictionary = Trends._normalize(_point(1, 0.0, Vector2.ZERO))
+		var current: Dictionary = previous.duplicate(true)
+		current.time = interval
+		var invalid: Dictionary = Trends._compare(previous, current, [], {})
+		_check(invalid.reason == "invalid_interval", "comparison boundary rejects nonpositive/nonfinite interval")
+		_stage46_neutral(invalid)
+	observer.clear()
+	observer.observe([_point(1, 0.0, Vector2.ZERO)])
+	var overflow: Dictionary = observer.observe([_point(1, 1.0e-310, Vector2(1.0e7, 0))])[0]
+	_stage46_neutral(overflow)
+	_check(observer.retained_count() == 0 and observer.observe([_point(1, 2.0, Vector2.ONE)])[0].reason == "baseline", "unsafe arithmetic cannot seed the next comparison")
+	# References are selected by timestamp, then sequence, independent of order.
+	for reverse_order: bool in [false, true]:
+		observer.clear()
+		observer.observe([_point(1, 1.0, Vector2(10, 0))])
+		var foreign: Dictionary = _point(6, 100.0, Vector2(999, 0))
+		foreign.offer_id = "other-offer"
+		var batch: Array = [_point(2, 9.0, Vector2(20, 0)), _point(1, 3.0, Vector2(8, 0)), _point(3, 9.0, Vector2.ZERO), _point(4, 8.0, Vector2(30, 0)), foreign]
+		if reverse_order:
+			batch.reverse()
+		var trends: Array[Dictionary] = observer.observe(batch)
+		var radial: Dictionary = trends[3 if reverse_order else 1]
+		_check(radial.valid and radial.reference_sequence == 3 and radial.radial_speed_mps == -1.0 and radial.state == "approaching", "newest other marker with matching identity; timestamp/sequence tie breaker")
+	for invalid_reference: String in ["conflict", "regression", "duplicate_id"]:
+		observer.clear()
+		observer.observe([_point(1, 1.0, Vector2(10, 0)), _point(3, 9.0, Vector2(20, 0))])
+		var bad: Dictionary = _point(3, 9.0 if invalid_reference == "conflict" else 8.0, Vector2(30, 0))
+		var batch: Array = [_point(1, 3.0, Vector2(8, 0)), _point(2, 2.0, Vector2.ZERO), bad]
+		if invalid_reference == "duplicate_id":
+			batch.append(bad.duplicate(true))
+		var radial: Dictionary = observer.observe(batch)[0]
+		_check(radial.valid and radial.reference_sequence == 2 and radial.state == "approaching", "invalid reference is excluded: " + invalid_reference)
+
+
+func _stage46_neutral(value: Dictionary) -> void:
+	_check(not value.valid and value.state == "neutral" and not value.bearing_valid and not value.reference_valid, "invalid result exposes no measured direction/reference")
+	_check(value.displacement == Vector2.ZERO and value.reference_sequence == 0, "invalid displacement/reference placeholders are zero")
+	for field: String in ["elapsed_s", "distance_m", "speed_mps", "bearing_degrees", "radial_speed_mps"]:
+		_check(is_finite(float(value[field])) and float(value[field]) == 0.0, "finite zero invalid placeholder: " + field)
+
+
+func _stage46_invalid_reference_fallback() -> void:
+	for invalid_field: String in ["time", "position", "offer_id"]:
+		var observer := Trends.new()
+		observer.observe([_point(1, 1.0, Vector2(10, 0))])
+		var reference: Dictionary = _point(3, 100.0, Vector2(20, 0))
+		match invalid_field:
+			"time": reference.time = NAN
+			"position": reference.position = Vector2(INF, 0)
+			"offer_id": reference.offer_id = ""
+		var batch: Array = [_point(1, 3.0, Vector2(8, 0)), _point(2, 2.0, Vector2.ZERO), reference]
+		var before: Array = batch.duplicate(true)
+		var result: Array[Dictionary] = observer.observe(batch)
+		_check(result[0].valid and result[0].reference_sequence == 2 and result[0].radial_speed_mps == -1.0, "malformed newest reference falls back to valid public reference: " + invalid_field)
+		_stage46_neutral(result[2])
+		_check(result[2].reason == "invalid_sample" and observer.retained_count() == 2, "invalid reference does not retain a baseline: " + invalid_field)
+		_check(batch[0] == before[0] and batch[1] == before[1], "reference rejection leaves valid caller samples unchanged")
 
 
 func _check(ok: bool, message: String) -> void:

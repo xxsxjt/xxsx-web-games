@@ -47,6 +47,7 @@ func _run() -> void:
 		_check(records.record(id, best) == Records.NEW_BEST, "seed isolated record backup: " + id)
 	_original_records = _record_bytes()
 	_check(_original_records.size() == 4, "all legacy primary/backup/sidecar bytes captured")
+	await _storm_marker_visual_integration(_folder.path_join("storm-markers.json"))
 	await _full_campaign(_folder.path_join("full.json"))
 	await _alternate_campaign(_folder.path_join("alternate.json"))
 	await _settlement_conflict(_folder.path_join("pending-conflict.json"))
@@ -824,6 +825,107 @@ func _clean_fixtures() -> void:
 	for name: String in DirAccess.get_directories_at(_folder):
 		_check(name.ends_with(".bak") and DirAccess.remove_absolute(_folder.path_join(name)) == OK, "remove only this test's obstruction: " + name)
 	_check(DirAccess.remove_absolute(_folder) == OK, "remove this test's isolated fixture directory")
+
+
+## Stage46: real app launch/keyboard/HUD; moving-marker projections below are
+## explicitly synthetic, never assignments to Sim or campaign state.
+func _storm_marker_visual_integration(path: String) -> void:
+	var app: Node = _open(path)
+	var viewport: Viewport = app.get_viewport()
+	Keys.edge(viewport, KEY_O)
+	_check(app.get("storm_markers").view().count == 0 and not FileAccess.file_exists(path), "quickplay O cannot record or create an expedition")
+	Keys.edge(viewport, KEY_X)
+	if not _press(app, "new") or not _launch(app, path, "black-tide-survey-safe"):
+		await _close(app)
+		return
+	var sim = app.get("sim")
+	var before: Dictionary = sim.snapshot()
+	var durable: Dictionary = _saved(path)
+	var hud: CanvasLayer = app.get("hud")
+	var panel_count: int = hud.get("_live").get_child_count()
+	var radar: Dictionary = hud.get("_radar").get("_snapshot").duplicate(true)
+	_check(hud.get("_segment_status").text.contains("O记录船位"), "real expedition mounts marker section in existing label")
+	Keys.edge(viewport, KEY_O)
+	var projection: Dictionary = app.get("storm_markers").view()
+	_check(projection.count == 1 and projection.trends.size() == 1 and projection.trends[0].reason == "baseline", "native O records real public snapshot with parallel baseline trend")
+	_check(hud.get("_segment_status").text.contains("船位标记 #1") and hud.get("_segment_status").text.contains("趋势待观察"), "baseline is visible without claiming storm motion")
+	Keys.edge(viewport, KEY_O)
+	_check(app.get("storm_markers").view() == projection and sim.snapshot() == before and _saved(path) == durable, "duplicate key action and HUD projection leave model/archive unchanged")
+	_check(hud.get("_radar").get("_snapshot") == radar and hud.get("_live").get_child_count() == panel_count, "no panels/controls or radar data added")
+	projection.trends[0].state = "corrupt"
+	projection.records[0].position = Vector2(999, 999)
+	_check(app.get("storm_markers").view().records[0].position == before.position and app.get("storm_markers").view().trends[0].state == "neutral", "public parallel projection is deeply isolated")
+	for index in range(13):
+		app.call("_advance_simulation", DT, {})
+		Keys.edge(viewport, KEY_O)
+	projection = app.get("storm_markers").view()
+	_check(projection.count == 12 and projection.evicted == 2 and projection.records[0].sequence == 3 and projection.trends.size() == 12, "real recording keeps FIFO and parallel trends bounded")
+	await _geometry(app, "stage46 marker cockpit")
+	Keys.edge(viewport, KEY_P)
+	_check(app.get("screen") == "paused" and _texts(_desk(app)).contains("观测风暴标记") and _texts(_desk(app)).contains("趋势待观察"), "real pause mounts full storm-marker projection")
+	var desk_view: Dictionary = _desk(app).get("_view").duplicate(true)
+	var TrendsScript = load("res://src/storm_marker_trends.gd")
+	var Display = load("res://src/expedition_hud.gd")
+	for case: Array in [[Vector2(9, 0), "趋近"], [Vector2(11, 0), "远离"], [Vector2(0, 10), "漂移"], [Vector2(10, 0), "静止"]]:
+		var observer: RefCounted = TrendsScript.new()
+		var reference: Dictionary = projection.records[0].duplicate(true)
+		reference.sequence = 1
+		reference.time = 0.0
+		reference.position = Vector2.ZERO
+		var moving: Dictionary = reference.duplicate(true)
+		moving.sequence = 2
+		moving.position = Vector2(10, 0)
+		observer.observe([reference, moving])
+		moving.time = 2.0
+		moving.position = case[0]
+		var synthetic := {"records": [reference, moving], "trends": observer.observe([reference, moving]), "text": "合成移动标记投影（非真实风暴运动）"}
+		var display_view: Dictionary = desk_view.duplicate(true)
+		display_view.storm_markers = synthetic
+		_desk(app).present(display_view)
+		var label: Label = _desk(app).find_child("SegmentPolicy", true, false)
+		_check(label.text.contains(case[1]) and label.text.contains("船位标记 #2") and label.text.contains("非预测／安全保证"), "paused HUD displays synthetic classification: " + case[1])
+		var retained: Dictionary = _desk(app).get("_view").storm_markers.duplicate(true)
+		display_view.storm_markers.trends[1].state = "corrupted"
+		display_view.storm_markers.records[1].position = Vector2(999, 999)
+		_check(_desk(app).get("_view").storm_markers == retained, "HUD retains deep copies of both parallel arrays")
+		var cockpit_view: Dictionary = sim.snapshot()
+		cockpit_view.screen = "running"
+		cockpit_view.expedition_ui = true
+		cockpit_view.segments = app.get("segments").view()
+		cockpit_view.storm_markers = retained
+		cockpit_view.storm_marker_summary = Display.storm_marker_text(retained, true)
+		hud.present(cockpit_view)
+		_check(hud.get("_segment_status").text.contains(case[1]) and hud.get("_live").get_child_count() == panel_count, "existing running label displays synthetic trend: " + case[1])
+		var mismatched: Dictionary = retained.duplicate(true)
+		mismatched.trends.reverse()
+		_check(Display.storm_marker_text(mismatched, true).contains("趋势待观察"), "misaligned parallel array cannot display another marker's trend")
+		for missing_trends: Variant in [null, [], [null], [null, null]]:
+			var incomplete: Dictionary = retained.duplicate(true)
+			incomplete.trends = missing_trends
+			_check(Display.storm_marker_text(incomplete, true).contains("趋势待观察"), "missing parallel rows show neutral text: " + case[1])
+	_desk(app).present(desk_view)
+	Keys.edge(viewport, KEY_O)
+	_check(app.get("storm_markers").view() == projection and _saved(path) == durable, "paused recording cannot mutate markers or archive")
+	await _geometry(app, "stage46 twelve-marker paused long label")
+	Keys.edge(viewport, KEY_ESCAPE)
+	app.call("_publish", 0.0)
+	_check(app.get("screen") == "running" and app.get("storm_markers").view() == projection, "resume retains immutable marker observations")
+	_check(_saved(path) == durable and Sim.CONTRACTS.size() == 3, "visual integration preserves durable v1 state and three quickplay contracts")
+	app.call("_enter_dock")
+	app.call("_present_expedition")
+	_check(app.get("storm_markers").view().count == 0 and not _texts(_desk(app)).contains("船位标记 #"), "return to dock clears marker lifetime and display")
+	await _close(app)
+	# Legacy v1 campaigns are launched by the same real controls, without opt-in.
+	var legacy: Dictionary = State.new_campaign()
+	var legacy_path: String = _folder.path_join("legacy-markers.json")
+	_check(Store.new(legacy_path).save_state(legacy, -1).ok, "create isolated legacy v1 fixture")
+	app = _open(legacy_path)
+	Keys.edge(app.get_viewport(), KEY_X)
+	_press(app, "continue")
+	if _launch(app, legacy_path, "black-tide-survey-safe"):
+		Keys.edge(app.get_viewport(), KEY_O)
+		_check(not _state(app).has("damage_control") and app.get("storm_markers").view().count == 1 and app.get("hud").get("_segment_status").text.contains("趋势待观察"), "legacy save gets memory-only trend HUD without enabling extensions")
+	await _close(app)
 
 
 func _check(ok: bool, where: String) -> bool:

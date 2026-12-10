@@ -32,6 +32,8 @@ SCRIPT_SUITES = (
     "voyage_segments", "voyage_segments_app",
     "voyage_reference", "voyage_reference_app",
     "storm_marker_trends", "storm_marker_projection",
+    "storm_marker_visual_integration",
+    "storm_marker_trends_visual_integration",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 
