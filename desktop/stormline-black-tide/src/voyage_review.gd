@@ -77,8 +77,7 @@ func observe(snapshot: Dictionary) -> void:
 	if _rising(snapshot, "tow_attached"):
 		_add("tow_attached", time, "挂索成功", "tow_attached", event_id)
 	var message: String = snapshot.get("event", "")
-	if fresh_event and snapshot.get("event_kind", null) is String and snapshot.event_kind == "collision" \
-			and snapshot.get("event", null) is String:
+	if fresh_event and snapshot.get("event_kind", "") == "collision":
 		if message.begins_with("船体碰撞："):
 			_add("tug_collision", time, message, "event_id", event_id)
 		elif message.begins_with("舱体擦碰："):
@@ -208,8 +207,13 @@ static func replay(data: Variant) -> Dictionary:
 	return result
 
 
+static func _finite_number(value: Variant) -> bool:
+	# Test the Variant type before conversion; signed measurements remain valid.
+	return (value is int or value is float) and is_finite(float(value))
+
+
 static func _replay_number(value: Variant) -> bool:
-	return (value is int or value is float) and is_finite(float(value)) and value >= 0
+	return _finite_number(value) and value >= 0
 
 
 static func _replay_time(value: Variant) -> bool:
@@ -301,7 +305,7 @@ func _loss(start: Variant, key: String) -> Variant:
 
 
 func _number(snapshot: Dictionary, key: String) -> bool:
-	return snapshot.has(key) and (snapshot[key] is int or snapshot[key] is float) and is_finite(float(snapshot[key]))
+	return _finite_number(snapshot.get(key, null))
 
 
 func _time_number(snapshot: Dictionary, key: String) -> bool:
@@ -309,7 +313,7 @@ func _time_number(snapshot: Dictionary, key: String) -> bool:
 
 
 func _valid_event_id(value: Variant) -> bool:
-	return (value is int or value is float) and is_finite(float(value)) and value >= 0
+	return _replay_number(value)
 
 
 func _event_id_after(value: Variant, previous: Variant) -> bool:
@@ -330,7 +334,7 @@ func _load(value: Variant) -> String:
 
 
 func _time(value: Variant) -> String:
-	if not (value is int or value is float) or not is_finite(float(value)) or value < 0:
+	if not _replay_number(value):
 		return "未记录"
 	if float(value) >= 1000000000000.0:
 		return String.num_scientific(float(value)) + " 秒"
