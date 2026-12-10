@@ -93,6 +93,12 @@ func restore_backup() -> Dictionary:
 	if current.ok:
 		return _result(false, {}, "主档有效，无需回滚；不会用旧备份覆盖有效进度。", true)
 	var backup := _read(_path + ".bak")
+	# Inspect raw bytes even above MAX_BYTES, before any recovery artifact I/O.
+	# A recognizable future envelope is progress this build cannot interpret.
+	if current.get("raw_read", false) and _uses_newer_schema(current.bytes):
+		var refused := _result(false, {}, "主档使用较新的不受支持架构版本；禁止恢复旧备份或归档覆盖。", true, false, bool(backup.ok))
+		refused["reason"] = "primary_newer_schema"
+		return refused
 	if not backup.ok:
 		return _result(false, {}, "没有可验证的远征备份。", bool(current.exists))
 	if current.exists:
@@ -126,6 +132,22 @@ func restore_backup() -> Dictionary:
 		return _result(false, {}, "恢复后读回失败，请重新读取。", bool(restored.exists), true, true)
 	_observe(restored)
 	return _result(true, restored.state, "已明确恢复上一份有效备份；坏主档已另存 .corrupt-摘要。若备份含航行记录，仍须承担中断返港后果。", true, false, true)
+
+
+static func _uses_newer_schema(bytes: PackedByteArray) -> bool:
+	if not _utf8(bytes):
+		return false
+	var parser := JSON.new()
+	if parser.parse(bytes.get_string_from_utf8()) != OK:
+		return false
+	var envelope: Variant = parser.data
+	# Require the known envelope markers, without validating future state fields
+	# or rejecting additional envelope fields a newer build may have introduced.
+	if not envelope is Dictionary or envelope.get("format") != FORMAT or not envelope.get("state") is Dictionary:
+		return false
+	var version: Variant = envelope.get("version")
+	return (version is int or version is float) and is_finite(float(version)) \
+		and float(version) > VERSION and float(version) == floor(float(version))
 
 
 func _read(path: String) -> Dictionary:

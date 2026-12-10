@@ -50,6 +50,10 @@ func _init() -> void:
 	_bounded_and_invalid()
 	_interrupted_and_restart()
 	_write_failure()
+	var existing_checks: int = _checks
+	_forward_schema_recovery()
+	_recovery_schema_classification()
+	print("STAGE56 expedition_store existing_checks=%d added_checks=%d" % [existing_checks, _checks - existing_checks])
 	if _failures.is_empty():
 		print("PASS expedition_store checks=%d fixture_root=%s" % [_checks, _root])
 		quit(0)
@@ -234,6 +238,128 @@ func _write_failure() -> void:
 	DirAccess.make_dir_absolute(ProjectSettings.globalize_path(path + ".bak"))
 	var next: Dictionary = State.act(s, "buy", {"module_id": "sonar"}).state
 	_check(not store.save_state(next, 0).ok and _bytes(path) == original, "backup replacement failure preserves main, not fake success")
+
+
+func _forward_schema_recovery() -> void:
+	var path: String = _root + "/newer-primary.json"
+	var seed := Store.new(path)
+	var initial: Dictionary = State.new_campaign()
+	var purchased: Dictionary = State.act(initial, "buy", {"module_id": "sonar"}).state
+	_check(seed.save_state(initial, -1).ok and seed.save_state(purchased, 0).ok,
+		"forward-schema fixture has an actual v1 primary and previous v1 backup")
+	var backup: PackedByteArray = _bytes(path + ".bak")
+	var future: Dictionary = JSON.parse_string(_bytes(path).get_string_from_utf8())
+	future.version = Store.VERSION + 1
+	var future_bytes: PackedByteArray = (JSON.stringify(future, "\t", true, true) + "\n").to_utf8_buffer()
+	var prior_artifact: String = path + ".corrupt-existing"
+	var prior_bytes: PackedByteArray = "previous recovery artifact\n".to_utf8_buffer()
+	_write(prior_artifact, prior_bytes)
+	var cases: Array[PackedByteArray] = [future_bytes,
+		'{"format":"stormline-expedition","version":2.0,"state":{"future_payload":true}}'.to_utf8_buffer(),
+		'{"format":"stormline-expedition","version":99,"state":{},"future_marker":true}'.to_utf8_buffer(),
+		'{"format":"stormline-expedition","version":1e30,"state":{}}'.to_utf8_buffer(),
+		(future_bytes.get_string_from_utf8() + " ".repeat(Store.MAX_BYTES)).to_utf8_buffer()]
+	for index in range(cases.size()):
+		var raw: PackedByteArray = cases[index]
+		_write(path, raw)
+		var reader := Store.new(path)
+		var loaded: Dictionary = reader.load_state()
+		_check(not loaded.ok and loaded.exists and loaded.backup_available,
+			"ordinary loading still rejects future primary with valid v1 backup: %d" % index)
+		var files_before: PackedStringArray = DirAccess.get_files_at(_root)
+		files_before.sort()
+		for attempt in range(3):
+			# The last attempt exercises the real operation without a load precheck.
+			var restorer := Store.new(path) if attempt == 2 else reader
+			var refused: Dictionary = restorer.restore_backup()
+			_check(not refused.ok and refused.state.is_empty() and refused.exists and not refused.conflict
+				and refused.backup_available and refused.get("reason", "") == "primary_newer_schema"
+				and not String(refused.message).is_empty(),
+				"stable forward-schema refusal on repeated/direct recovery: %d/%d" % [index, attempt])
+			_check(_bytes(path) == raw and _bytes(path + ".bak") == backup,
+				"future primary and v1 backup remain byte-identical: %d/%d" % [index, attempt])
+			var files_after: PackedStringArray = DirAccess.get_files_at(_root)
+			files_after.sort()
+			_check(files_after == files_before and _bytes(prior_artifact) == prior_bytes,
+				"refusal neither creates archives/staging files nor changes prior artifacts: %d/%d" % [index, attempt])
+		var next: Dictionary = State.act(purchased, "equip", {"module_id": "sonar"}).state
+		_check(not reader.save_state(next, 1).ok and _bytes(path) == raw and _bytes(path + ".bak") == backup,
+			"ordinary saving also preserves unsupported progress and backup: %d" % index)
+
+	_write(path, future_bytes)
+	var stale := Store.new(path)
+	stale.load_state()
+	var changed: PackedByteArray = future_bytes.duplicate()
+	changed[changed.size() - 1] = 0x20
+	_write(path, changed)
+	var conflict: Dictionary = stale.restore_backup()
+	_check(not conflict.ok and conflict.conflict and conflict.get("reason", "") != "primary_newer_schema",
+		"same-size changed future envelope retains byte-CAS conflict precedence")
+	_check(_bytes(path) == changed and _bytes(path + ".bak") == backup
+		and not FileAccess.file_exists(path + ".corrupt-" + Store._hash(changed).substr(0, 12)),
+		"stale future reader performs no primary, backup or archive writes")
+	_write(path, "bad".to_utf8_buffer())
+	stale.load_state()
+	_write(path, future_bytes)
+	conflict = stale.restore_backup()
+	_check(not conflict.ok and conflict.conflict and _bytes(path) == future_bytes and _bytes(path + ".bak") == backup,
+		"corrupt-to-future external replacement still fails the original CAS check")
+	_check(Store.new(path).restore_backup().get("reason", "") == "primary_newer_schema"
+		and _bytes(path) == future_bytes and _bytes(path + ".bak") == backup,
+		"fresh reader refuses newer schema after a stale-session conflict")
+
+
+func _recovery_schema_classification() -> void:
+	var path: String = _root + "/schema-classification.json"
+	var seed := Store.new(path)
+	var initial: Dictionary = State.new_campaign()
+	var purchased: Dictionary = State.act(initial, "buy", {"module_id": "sonar"}).state
+	_check(seed.save_state(initial, -1).ok and seed.save_state(purchased, 0).ok,
+		"classification fixture uses a valid v1 backup created by normal saving")
+	var valid_primary: PackedByteArray = _bytes(path)
+	var backup: PackedByteArray = _bytes(path + ".bak")
+	var cases: Array[PackedByteArray] = []
+	for text in ["{", '{"format":"stormline-expedition","version":2,"state":{}',
+		"null", '[{"format":"stormline-expedition","version":2,"state":{}}]',
+		'{"version":99}', '{"format":"other","version":99,"state":{}}',
+		'{"version":99,"state":{}}', '{"format":"stormline-expedition","version":99}',
+		'{"format":"stormline-expedition","state":{}}',
+		'{"format":"stormline-expedition","version":99,"state":null}',
+		'{"format":"stormline-expedition","version":99,"state":[]}',
+		'{"format":"stormline-expedition","version":99,"state":"future"}',
+		'{"format":"stormline-expedition","version":true,"state":{}}',
+		'{"format":"stormline-expedition","version":false,"state":{}}',
+		'{"format":"stormline-expedition","version":"2","state":{}}',
+		'{"format":"stormline-expedition","version":2.5,"state":{}}',
+		'{"format":"stormline-expedition","version":null,"state":{}}',
+		'{"format":"stormline-expedition","version":0,"state":{}}',
+		'{"format":"stormline-expedition","version":1,"state":{}}',
+		'{"format":"stormline-expedition","version":1,"state":{"version":99}}']:
+		cases.append(String(text).to_utf8_buffer())
+	var invalid_utf8: PackedByteArray = '{"format":"stormline-expedition","version":2,"state":{}}'.to_utf8_buffer()
+	invalid_utf8.append(0xFF)
+	cases.append(invalid_utf8)
+	for index in range(cases.size()):
+		var raw: PackedByteArray = cases[index]
+		_write(path, raw)
+		var reader := Store.new(path)
+		var loaded: Dictionary = reader.load_state()
+		_check(not loaded.ok and loaded.backup_available, "invalid primary remains invalid: %d" % index)
+		var restored: Dictionary = reader.restore_backup()
+		_check(restored.ok and not restored.conflict and restored.state == initial
+			and restored.get("reason", "") != "primary_newer_schema",
+			"malformed/non-envelope/nonintegral primary follows ordinary v1 recovery: %d" % index)
+		_check(_bytes(path) == backup and _bytes(path + ".bak") == backup
+			and _bytes(path + ".corrupt-" + Store._hash(raw).substr(0, 12)) == raw,
+			"ordinary recovery preserves exact corrupt archive and valid v1 backup: %d" % index)
+	_write(path, valid_primary)
+	var reader := Store.new(path)
+	var loaded: Dictionary = reader.load_state()
+	var refused: Dictionary = reader.restore_backup()
+	_check(loaded.ok and loaded.state == purchased and not refused.ok and not refused.conflict
+		and refused.get("reason", "") != "primary_newer_schema"
+		and _bytes(path) == valid_primary and _bytes(path + ".bak") == backup,
+		"supported valid v1 primary still refuses rollback with its established result")
 
 
 func _bytes(path: String) -> PackedByteArray:
