@@ -60,7 +60,7 @@ func begin(snapshot: Dictionary) -> void:
 func observe(snapshot: Dictionary) -> void:
 	if not _active or _finished or not snapshot.get("contract_id", null) is String \
 			or snapshot.contract_id != _contract_id or not _time_number(snapshot, "time") \
-			or snapshot.time <= _previous.time:
+			or snapshot.time <= _previous.time or not _valid_notification(snapshot):
 		return
 	var time: Variant = snapshot.time
 	var has_event_id := _valid_event_id(snapshot.get("event_id", null))
@@ -76,7 +76,7 @@ func observe(snapshot: Dictionary) -> void:
 		_add("scan_locked", time, "声纳锁定", "scanned", event_id)
 	if _rising(snapshot, "tow_attached"):
 		_add("tow_attached", time, "挂索成功", "tow_attached", event_id)
-	var message := String(snapshot.get("event", ""))
+	var message: String = snapshot.get("event", "")
 	if fresh_event and snapshot.get("event_kind", null) is String and snapshot.event_kind == "collision" \
 			and snapshot.get("event", null) is String:
 		if message.begins_with("船体碰撞："):
@@ -169,7 +169,7 @@ static func replay(data: Variant) -> Dictionary:
 		if entry.label.is_empty() or entry.label.length() > 120:
 			return _replay_result("invalid", "label_limit")
 		var time: Variant = entry.time
-		if not _replay_number(time) or (time is int and time > MAX_REPLAY_INTEGER_TIME):
+		if not _replay_time(time):
 			return _replay_result("invalid", "time")
 		# Integral timestamps normalize only where integer/float equality is exact.
 		# IDs retain their type and fractional floats (Stage 40 identity semantics).
@@ -210,6 +210,22 @@ static func replay(data: Variant) -> Dictionary:
 
 static func _replay_number(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and value >= 0
+
+
+static func _replay_time(value: Variant) -> bool:
+	# The producer uses fractional simulation seconds; never round those samples.
+	# Apply the exact-integer ceiling to both representations before normalization.
+	return _replay_number(value) and value <= MAX_REPLAY_INTEGER_TIME
+
+
+static func _valid_notification(snapshot: Dictionary) -> bool:
+	# Validate before conversion AND before consuming IDs, edges or terminal state.
+	for key: String in ["event", "event_kind"]:
+		if snapshot.has(key) and not snapshot[key] is String:
+			return false
+	if snapshot.get("event_kind", "") == "collision":
+		return snapshot.has("event") and _replay_number(snapshot.get("event_id", null))
+	return true
 
 
 static func _replay_scalar(value: Variant) -> String:
@@ -289,7 +305,7 @@ func _number(snapshot: Dictionary, key: String) -> bool:
 
 
 func _time_number(snapshot: Dictionary, key: String) -> bool:
-	return _number(snapshot, key) and snapshot[key] >= 0
+	return _replay_time(snapshot.get(key, null))
 
 
 func _valid_event_id(value: Variant) -> bool:
@@ -317,6 +333,6 @@ func _time(value: Variant) -> String:
 	if not (value is int or value is float) or not is_finite(float(value)) or value < 0:
 		return "未记录"
 	if float(value) >= 1000000000000.0:
-		return "%.6e 秒" % float(value)
+		return String.num_scientific(float(value)) + " 秒"
 	var tenths := roundi(float(value) * 10.0)
 	return "%02d:%02d.%d" % [floori(float(tenths) / 600.0), floori(float(tenths % 600) / 10.0), tenths % 10]

@@ -163,7 +163,7 @@ func _boundaries() -> void:
 	huge.resize(100000)
 	_reject(huge, "excessive ledger rejected before inspecting entries")
 	_check(Review.replay([_event("scan_locked", 9007199254740991)]).status == "verified", "maximum exact integral timestamp accepted")
-	_check(Review.replay([_event("scan_locked", 1.0e100)]).status == "verified", "large finite float timestamps are encoded without decimal loss")
+	_check(Review.replay([_event("scan_locked", 1.0e100)]).status == "invalid", "finite float timestamps beyond the safe replay range are rejected")
 	var review := Review.new()
 	var sample := {"contract_id": "black-tide", "time": 0, "event_id": 0}
 	review.begin(sample)
