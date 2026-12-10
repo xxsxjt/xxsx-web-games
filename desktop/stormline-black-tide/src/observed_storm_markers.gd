@@ -1,12 +1,15 @@
 extends RefCounted
 ## Explicit public samples only; no nodes, simulation, input, disk or clock.
 const CAPACITY := 12
+const Trends = preload("res://src/storm_marker_trends.gd")
 const FIELDS := ["expedition_token", "contract_id", "offer_id", "phase", "time", "position", "storm", "wind", "event"]
 const POLICY := "仅本航内存 · 最多12点，第13点淘汰最旧点；同一模拟时刻只记一次。"
 var _identity: Array = []
 var _records: Array[Dictionary] = []
 var _sequence := 0
 var _last_time := -1.0
+var _trends = Trends.new()
+var _trend_records: Array[Dictionary] = []
 
 
 func clear() -> void:
@@ -14,6 +17,8 @@ func clear() -> void:
 	_records.clear()
 	_sequence = 0
 	_last_time = -1.0
+	_trends.clear()
+	_trend_records.clear()
 
 
 ## The sole full-snapshot boundary. Never copies unknown/hidden fields.
@@ -81,7 +86,9 @@ func record(value: Dictionary, current: Dictionary, mode := "expedition", screen
 	_records.append(point)
 	if _records.size() > CAPACITY:
 		_records.pop_front()
+		_trend_records = _trends.observe(_records)
 		return "evicted"
+	_trend_records = _trends.observe(_records)
 	return "recorded"
 
 
@@ -89,13 +96,16 @@ func view() -> Dictionary:
 	var records := _records.duplicate(true)
 	records.sort_custom(precedes)
 	var lines := PackedStringArray()
-	for point: Dictionary in records:
-		lines.append("#%d · %.2fs · 船位(东,南) %.2f, %.2fm\n风暴 %.1f%% · 风(东,南) %.2f, %.2fm/s · %s" % [
+	for index in records.size():
+		var point: Dictionary = records[index]
+		lines.append("#%d · %.2fs · 船位(东,南) %.2f, %.2fm\n风暴 %.1f%% · 风(东,南) %.2f, %.2fm/s · %s\n%s" % [
 			point.sequence, point.time, point.position.x, point.position.y, point.storm * 100.0,
-			point.wind.x, point.wind.y, point.event if not point.event.is_empty() else "无公开事件通知"])
+			point.wind.x, point.wind.y, point.event if not point.event.is_empty() else "无公开事件通知",
+			Trends.describe(_trend_records[index])])
 	var text := "观测风暴标记 / %d/12 · 已淘汰%d\n%s\n%s" % [records.size(), maxi(0, _sequence - CAPACITY), POLICY,
 		"\n".join(lines) if not lines.is_empty() else "暂无标记；驾驶中按 O 或原生按钮记录当前船位。"]
-	return {"records": records, "count": records.size(), "evicted": maxi(0, _sequence - CAPACITY), "text": text}
+	return {"records": records, "count": records.size(), "evicted": maxi(0, _sequence - CAPACITY), "text": text,
+		"trends": _trend_records.duplicate(true)}
 
 
 static func precedes(a: Dictionary, b: Dictionary) -> bool:
