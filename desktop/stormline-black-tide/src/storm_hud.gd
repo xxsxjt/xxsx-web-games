@@ -331,6 +331,7 @@ func _build_live() -> void:
 	_navigation_detail = _label(nav, "", 17, DIM, true)
 	_navigation_pick = OptionButton.new()
 	_navigation_pick.fit_to_longest_item = false
+	_navigation_pick.clip_text = true
 	_navigation_pick.custom_minimum_size = Vector2(0, 36)
 	_navigation_pick.focus_mode = Control.FOCUS_NONE
 	nav.add_child(_navigation_pick)

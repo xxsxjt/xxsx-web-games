@@ -8,6 +8,8 @@ func _init() -> void:
 	_analytic_intervals()
 	_boundaries_and_types()
 	_identity_and_retention()
+	_stabilized_sample_recovery()
+	_stabilized_identity_and_views()
 	print("Stormline navigation approach: %d checks, %d failures; %d genuine added, %d retained navigation/leg checks." % [checks, failures, checks - retained, retained])
 	quit(0 if failures == 0 else 1)
 
@@ -164,3 +166,76 @@ func _neutral(got: Dictionary, label: String) -> void:
 	_check(got.state in ["unavailable", "unselected"] and not String(got.text).is_empty(), label + " explicit neutral text")
 	for key: String in ["closing_mps", "duration_s", "age_s", "minimum_m"]:
 		_check(not got.has(key), label + " clears " + key)
+
+
+func _stabilized_sample_recovery() -> void:
+	# Only public observations: a bad sample must discard the completed result,
+	# minimum and unfinished interval, while retaining the selected identity.
+	for slot: int in [3, 4]:
+		var invalids: Array = [Vector2(0, NAN), Vector2(-INF, NAN), StringName("0,0"), PackedFloat32Array([0, 0])] if slot == 3 else [StringName("1"), PackedFloat64Array([1]), Vector3i.ONE]
+		for invalid: Variant in invalids:
+			var a := Approach.new()
+			a.begin("harbor", 0, Vector2.ZERO, Vector2(10, 0), 0.0)
+			a.observe("harbor", 0, Vector2.ZERO, Vector2(8, 0), 1.0)
+			a.observe("harbor", 0, Vector2.ZERO, Vector2(7, 0), 1.5)
+			var args: Array = ["harbor", 0, Vector2.ZERO, Vector2(6, 0), 2.0]
+			args[slot] = invalid
+			a.callv("observe", args)
+			_neutral(a.view(), "extended malformed sample")
+			_check(a.view().reason == "sample" and a.view().text == "距变不可用 · 等待有效船位／模拟时刻", "malformed sample preserves exact neutral reason and wording")
+			a.observe("harbor", 0, Vector2.ZERO, Vector2(20, 0), 100.0)
+			_check(a.view().state == "collecting" and a.view().minimum_m == 20.0 and not a.view().has("closing_mps"), "recovery discards the prior lower minimum and cannot bridge invalid data")
+			a.observe("harbor", 0, Vector2.ZERO, Vector2(19, 0), 101.0)
+			_measured(a, 1.0, 1.0, 0.0, 19.0, "fresh interval after malformed data")
+	for stamp: float in [1.0, 0.0, -1.0]:
+		var a := Approach.new()
+		a.begin("harbor", 0, Vector2.ZERO, Vector2(10, 0), 0.0)
+		a.observe("harbor", 0, Vector2.ZERO, Vector2(8, 0), 1.0)
+		var measured: Dictionary = a.view()
+		a.observe("harbor", 0, Vector2.ZERO, Vector2(8, 0), 1.0)
+		_check(a.view() == measured, "same-time identical completed sample preserves the entire public view")
+		a.observe("harbor", 0, Vector2.ZERO, Vector2(-8, 0), stamp)
+		_neutral(a.view(), "equal-range conflicting position or backward time")
+		_check(a.view().reason == "clock", "equal range does not hide a same-time position conflict")
+		a.observe("harbor", 0, Vector2.ZERO, Vector2(8, 0), 1.0)
+		_check(a.view().state == "collecting" and a.view().minimum_m == 8.0, "former identical endpoint becomes a fresh baseline after conflict")
+		a.observe("harbor", 0, Vector2.ZERO, Vector2(7, 0), 2.0)
+		_measured(a, 1.0, 1.0, 0.0, 7.0, "conflict recovery")
+	var a := Approach.new()
+	a.begin("harbor", 0, Vector2.ZERO, Vector2.ZERO, -2.0)
+	a.observe("harbor", 0, Vector2.ZERO, Vector2(1, 0), -1.0)
+	_measured(a, -1.0, 1.0, 0.0, 0.0, "leave exact coincidence with valid negative simulation time")
+	a.observe("harbor", 0, Vector2.ZERO, Vector2(0.5, 0), 0.0)
+	_measured(a, 0.5, 1.0, 0.0, 0.0, "return toward coincidence retains exact zero minimum")
+	for direction: float in [-1.0, 1.0]:
+		a.begin("harbor", 0, Vector2.ZERO, Vector2(1, 0), 10.0)
+		a.observe("harbor", 0, Vector2.ZERO, Vector2(1 - direction * 0.0001, 0), 11.25)
+		var measured: Dictionary = a.view()
+		a.observe("harbor", 0, Vector2.ZERO, Vector2.ZERO, 11.75)
+		_check(a.view().text.begins_with("上次距变 " + ("接近 +" if direction > 0.0 else "远离 −") + "<0.01m/s · 1.25s区间／0.50s前\n"), "subprecision direction, original precision and line structure survive interval aging")
+		_check(a.view().closing_mps == measured.closing_mps and a.view().minimum_m == 0.0 and a.view().age_s == 0.5, "minimum updates independently of retained subprecision rate")
+
+
+func _stabilized_identity_and_views() -> void:
+	for identity: Array in [[StringName("harbor"), 0, Vector2.ZERO], ["harbor", 0.0, Vector2.ZERO], ["harbor", 0, Vector2i.ZERO], ["harbor", 0, Vector2(0, NAN)], ["harbor", 2, Vector2.ZERO]]:
+		var a := Approach.new()
+		a.begin("harbor", 0, Vector2.ZERO, Vector2.ONE, 0.0)
+		a.observe(identity[0], identity[1], identity[2], Vector2.ONE, 1.0)
+		_neutral(a.view(), "strict identity invalidation")
+		_check(a.view().reason == "target" and a.view().text == "距变不可用 · 请重新选点", "identity failure takes the existing reselection path")
+		for stamp: float in [2.0, 3.0]:
+			a.observe("harbor", 0, Vector2.ZERO, Vector2.ZERO, stamp)
+			_neutral(a.view(), "restored identity cannot select itself")
+		a.begin("harbor", 0, Vector2.ZERO, Vector2(0.0001, 0), 4.0)
+		_check(a.view().state == "collecting" and a.view().text == "距变采集中（需≥1秒） · 最小船距 <0.1m", "explicit reselection restores collection and positive subprecision minimum wording")
+		for stamp: float in [4.0, 5.0]:
+			a.observe("harbor", 0, Vector2.ZERO, Vector2(0.0001, 0), stamp)
+			var before: Dictionary = a.view()
+			var external: Dictionary = a.view()
+			external.clear()
+			external.merge({"target": Vector2.INF, "index": -1, "minimum_m": -1.0, "text": "caller"})
+			_check(a.view() == before, "clearing and replacing a collecting/measured view cannot change observer identity or values")
+		for repeat: int in range(3):
+			a.clear()
+			a.observe("harbor", 0, Vector2.ZERO, Vector2.ZERO, 6.0 + repeat)
+			_check(a.view() == {"state": "unselected", "reason": "unselected", "text": "距变未建立 · 请选点"}, "repeated cleanup stays exactly neutral and subsequent observations cannot revive it")

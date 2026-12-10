@@ -134,6 +134,7 @@ func _observed_journey(path: String) -> void:
 	Keys.edge(app.get_viewport(), KEY_C)
 	_check(_approach(app).state == "unselected", "actual keyboard C clears all observations")
 	_synthetic_public_edges(app)
+	_stabilized_public_edges(app)
 	await _approach_layout(app)
 	app.call("_on_pause_requested")
 	_press(app, "abandon")
@@ -229,7 +230,78 @@ func _approach_layout(app: Node) -> void:
 		var nav: Control = app.get("hud").get("_navigation_panel")
 		var segments_panel: Control = app.get("hud").get("_segment_panel")
 		_check(label.get_global_rect().end.y <= nav.get_global_rect().end.y + 1.0 and segments_panel.get_global_rect().position.y >= nav.get_global_rect().end.y, "actual approach fits navigation and clears segment card at " + str(size))
+	# A selected native option must not force the fixed desktop card wider.
+	# This presentation-only string also exercises fallback font/shrink friction.
+	var pick: OptionButton = app.get("hud").get("_navigation_pick")
+	var selected: int = pick.selected
+	var original: String = pick.get_item_text(selected)
+	var long_option: String = "公开礁圈东侧参考→搜索区中心→港心 · 长路线标签".repeat(5)
+	pick.set_item_text(selected, long_option)
+	for size: Vector2i in VIEWPORTS:
+		app.get_viewport().size = size
+		for frame: int in range(4):
+			await process_frame
+		var nav: Control = app.get("hud").get("_navigation_panel")
+		var bounds: Rect2 = nav.get_global_rect().grow(1.0)
+		_check(nav.size.x <= 401.0 and Rect2(Vector2.ZERO, Vector2(size)).grow(1.0).encloses(nav.get_global_rect()), "long selected route keeps the navigation card within its original width and viewport at " + str(size))
+		_check(pick.get_item_text(selected) == long_option and bounds.encloses(pick.get_global_rect()) and pick.get_combined_minimum_size().x <= pick.size.x, "native long option retains its full text without expanding or overflowing the card at " + str(size))
+		for field: String in ["_navigation_summary", "_navigation_detail", "_navigation_leg", "_navigation_approach", "_navigation_note"]:
+			var child: Label = app.get("hud").get(field)
+			_check(bounds.encloses(child.get_global_rect()) and child.size.y >= child.get_minimum_size().y, "navigation label fits horizontally and vertically at " + str(size) + ": " + field)
+		var commands: Control = pick.get_parent().get_child(pick.get_index() + 1)
+		for button: Button in commands.get_children():
+			_check(bounds.encloses(button.get_global_rect()) and button.focus_mode == Control.FOCUS_NONE, "existing N/B/C command stays in bounds without capturing driving focus at " + str(size))
+		var segments_panel: Control = app.get("hud").get("_segment_panel")
+		_check(segments_panel.get_global_rect().position.y >= nav.get_global_rect().end.y, "long native option preserves navigation/segment separation at " + str(size))
+	pick.set_item_text(selected, original)
 	app.call("_publish", 0.0)
+
+
+func _stabilized_public_edges(app: Node) -> void:
+	var public: Dictionary = app.get("sim").snapshot()
+	for field: String in ["position", "time"]:
+		var invalids: Array = [Vector2(0, NAN), Vector2(INF, 0), Vector2i.ZERO, "0,0", null] if field == "position" else [NAN, INF, true, "1", null]
+		for invalid: Variant in invalids:
+			_native_select(app, "harbor")
+			var broken: Dictionary = public.duplicate(true)
+			broken[field] = invalid
+			app.call("_observe_navigation_approach", broken)
+			_neutral_app(app, "malformed public " + field)
+			_check(_approach(app).reason == "sample", "adapter preserves malformed sample reason")
+			app.call("_observe_navigation_approach", public)
+			_check(_approach(app).state == "collecting" and not _approach(app).has("closing_mps"), "adapter recovery starts a fresh interval without bridging")
+	for invalid: Variant in [null, Vector2i.ZERO, Vector2(0, NAN), Vector2.ONE + public.harbor]:
+		_native_select(app, "harbor")
+		var broken: Dictionary = public.duplicate(true)
+		broken.harbor = invalid
+		app.call("_observe_navigation_approach", broken)
+		app.call("_observe_navigation_approach", public)
+		_neutral_app(app, "invalid public target cannot revive after restoration")
+		_check(_approach(app).reason == "target", "target invalidation still requires an accepted selection")
+	_native_select(app, "harbor")
+	var before: Dictionary = _approach(app)
+	app.call("_observe_navigation_approach", public)
+	_check(_approach(app) == before, "adapter identical same-time sample preserves its full view")
+	var conflict: Dictionary = public.duplicate(true)
+	conflict.position += Vector2.ONE
+	app.call("_observe_navigation_approach", conflict)
+	_neutral_app(app, "adapter conflicting same-time ship")
+	_check(_approach(app).reason == "clock", "adapter preserves conflicting sample clock reason")
+	app.call("_observe_navigation_approach", public)
+	_check(_approach(app).state == "collecting", "adapter accepts a fresh baseline after conflict")
+	for repeat: int in range(3):
+		app.call("_clear_navigation")
+		app.call("_publish", 10.0)
+		_check(_approach(app) == {"state": "unselected", "reason": "unselected", "text": "距变未建立 · 请选点"}, "repeated main cleanup keeps the exact neutral view")
+		_check(app.get("hud").get("_navigation_approach").text == "距变未建立 · 请选点", "rendering repeated cleanup cannot expose stale measurement text")
+	_native_select(app, "harbor")
+
+
+func _neutral_app(app: Node, label: String) -> void:
+	var view: Dictionary = _approach(app)
+	_check(view.state == "unavailable" and not String(view.text).is_empty(), label + " explicit unavailable state")
+	for key: String in ["minimum_m", "closing_mps", "duration_s", "age_s"]:
+		_check(not view.has(key), label + " hides stale " + key)
 
 
 func _check_cycle_cleanup(app: Node, label: String) -> void:

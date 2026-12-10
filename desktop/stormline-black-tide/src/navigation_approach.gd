@@ -20,22 +20,21 @@ func begin(route: Variant, index: Variant, target: Variant, ship: Variant, stamp
 	if not _valid_identity(route, index, target):
 		_invalidate_target()
 		return
-	_identity = {"route_id": route, "index": index, "target": target}
+	_identity = {"route_id": String(route), "index": int(index), "target": Vector2(target)}
 	observe(route, index, target, ship, stamp)
 
 
 func observe(route: Variant, index: Variant, target: Variant, ship: Variant, stamp: Variant) -> void:
 	if _identity.is_empty():
 		return
-	if not _valid_identity(route, index, target) or route != _identity.route_id \
-		or index != _identity.index or target != _identity.target:
+	if not _matches_identity(route, index, target):
 		_invalidate_target()
 		return
 	if not _point(ship) or not (stamp is int or stamp is float) or not is_finite(float(stamp)):
 		_reset_samples("sample")
 		return
 	var time: float = float(stamp)
-	var offset: Vector2 = target - ship
+	var offset: Vector2 = Vector2(target) - Vector2(ship)
 	var distance: float = offset.length()
 	if not offset.is_finite() or not is_finite(distance):
 		_reset_samples("arithmetic")
@@ -103,11 +102,18 @@ func _invalidate_target() -> void:
 
 
 static func _valid_identity(route: Variant, index: Variant, target: Variant) -> bool:
-	return route is String and not route.is_empty() and index is int and index >= 0 and index < 3 and _point(target)
+	if not route is String or not index is int:
+		return false
+	return not String(route).is_empty() and int(index) >= 0 and int(index) < 3 and _point(target)
+
+
+func _matches_identity(route: Variant, index: Variant, target: Variant) -> bool:
+	return _valid_identity(route, index, target) and route == _identity.route_id \
+		and index == _identity.index and target == _identity.target
 
 
 static func _point(value: Variant) -> bool:
-	return value is Vector2 and value.is_finite()
+	return value is Vector2 and Vector2(value).is_finite()
 
 
 static func _number(value: float, decimals: int) -> String:

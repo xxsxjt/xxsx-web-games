@@ -147,7 +147,7 @@ def main():
     base = [str(args.godot), "--headless", "--audio-driver", "Dummy", "--path", str(root)]
 
     def engine_command(name, *args):
-        return base + ["--log-file", str(engine_logs / f"{name}.log"), *args]
+        return base + ["--log-file", str(engine_logs / f"{name}.txt"), *args]
 
     version = subprocess.run(engine_command("version", "--version"), cwd=root, env=env,
                              capture_output=True, text=True, encoding="utf-8", timeout=15)
@@ -170,9 +170,9 @@ def main():
         except subprocess.TimeoutExpired as exc:
             output = "TIMEOUT after 120 seconds\n" + str(exc)
             exit_code = -1
-        log = evidence / f"{name}.log"
+        log = evidence / f"{name}.txt"
         log.write_text(output, encoding="utf-8")
-        engine_log = engine_logs / f"{name}.log" if godot_job else None
+        engine_log = engine_logs / f"{name}.txt" if godot_job else None
         engine_output = engine_log.read_text(encoding="utf-8", errors="replace") if engine_log and engine_log.is_file() else ""
         errors = set(re.findall(r"^.*(?:SCRIPT ERROR|ERROR:|WARNING:|FAIL[: ]|TIMEOUT).*?$", output + "\n" + engine_output, re.M))
         passed = exit_code == 0 and not errors and (engine_log is None or engine_log.is_file())

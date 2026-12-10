@@ -144,6 +144,9 @@ class RegressionRunnerArtifactTests(unittest.TestCase):
             summary = json.loads(summary_path.read_text(encoding="utf-8"))
             self.assertEqual(summary["unexpected_player_files"], [])
             self.assertIn("isolated_profile_score_files", summary)
+            self.assertTrue(all(item["log"].endswith(".txt") for item in summary["checks"]))
+            self.assertTrue(all(item["engine_log"] is None or item["engine_log"].endswith(".txt")
+                                for item in summary["checks"]))
 
 
 if __name__ == "__main__":
