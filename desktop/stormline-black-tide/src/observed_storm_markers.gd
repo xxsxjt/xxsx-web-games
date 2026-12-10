@@ -89,7 +89,7 @@ func record(value: Variant, current: Variant, mode := "expedition", screen := "r
 	var evicted: bool = _records.size() > CAPACITY
 	if evicted:
 		_records.pop_front()
-	_trend_records = _trends.observe(_records)
+	_trend_records = _trends.observe(_records, true)
 	return "evicted" if evicted else "recorded"
 
 

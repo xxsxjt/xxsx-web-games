@@ -27,7 +27,9 @@ func _init() -> void:
 		shown = markers.view()
 		_check(shown.count == mini(tick + 1, 12) and shown.records.size() == shown.trends.size(), "bounded trend/projection row alignment")
 		for index in shown.records.size():
-			_check(shown.records[index].sequence == shown.trends[index].sequence and not shown.trends[index].valid, "immutable Stage 44 points never invent storm movement")
+			_check(shown.records[index].sequence == shown.trends[index].sequence and shown.trends[index].valid == (index > 0), "ordered public ship observations advance only after a retained baseline")
+			if index > 0:
+				_check(shown.trends[index].elapsed_s == shown.records[index].time - shown.records[index - 1].time and shown.trends[index].displacement == shown.records[index].position - shown.records[index - 1].position, "trend measures adjacent public ship positions without inventing storm centers")
 	_check(shown.records[0].sequence == 5 and shown.records[11].sequence == 16 and shown.evicted == 4, "existing chronological marker ordering and eviction unchanged")
 	shown.records[0].position = Vector2(999, 999)
 	shown.trends[0].valid = true

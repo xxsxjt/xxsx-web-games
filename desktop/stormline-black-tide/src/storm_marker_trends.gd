@@ -17,7 +17,12 @@ func retained_count() -> int:
 
 ## Input order is presentation order. Oversized input keeps its last 12 rows,
 ## matching the marker FIFO. Disappearance removes the baseline immediately.
-func observe(records: Variant) -> Array[Dictionary]:
+## ordered_series consumes the existing ship-observation FIFO: voyage identity
+## is its stable series key, sequence is strictly increasing order metadata.
+## Legacy callers retain independently updated, sequence-identified markers.
+## Replay retained FIFO rows so their measurements survive presentation refresh;
+## its oldest row is neutral once its predecessor leaves the bounded window.
+func observe(records: Variant, ordered_series: bool = false) -> Array[Dictionary]:
 	if not records is Array:
 		clear()
 		return []
@@ -31,14 +36,25 @@ func observe(records: Variant) -> Array[Dictionary]:
 	var next: Dictionary = {}
 	var result: Array[Dictionary] = []
 	var references: Array[Dictionary] = []
+	var series_previous: Dictionary = {}
+	if ordered_series and points.size() == 1 and not _previous.is_empty():
+		series_previous = _previous.values().back()
+	var reference_previous: Dictionary = series_previous
 	for point: Dictionary in points:
 		if point.is_empty() or int(counts[point.sequence]) != 1:
+			if ordered_series:
+				reference_previous = {}
 			continue
-		var previous: Dictionary = _previous.get(point.sequence, {})
+		var previous: Dictionary = reference_previous if ordered_series else _previous.get(point.sequence, {})
 		if not previous.is_empty() and previous.identity == point.identity:
-			if point.time < previous.time or (point.time == previous.time and point.position != previous.position):
+			var invalid_order: bool = ordered_series and (point.sequence < previous.sequence or (point.sequence == previous.sequence and point.time > previous.time))
+			if point.time < previous.time or (point.time == previous.time and point.position != previous.position) or invalid_order:
+				if ordered_series:
+					reference_previous = {}
 				continue
 		references.append(point)
+		if ordered_series:
+			reference_previous = point
 	for index in points.size():
 		var point: Dictionary = points[index]
 		var id: int = _id(records[maxi(0, records.size() - CAPACITY) + index])
@@ -46,20 +62,28 @@ func observe(records: Variant) -> Array[Dictionary]:
 		if int(counts[id]) > 1:
 			trend.reason = "duplicate_id"
 		elif not point.is_empty():
-			var previous: Dictionary = _previous.get(id, {})
+			var previous: Dictionary = series_previous if ordered_series else _previous.get(id, {})
 			if previous.is_empty() or previous.identity != point.identity:
 				trend.reason = "baseline"
 			elif point.time < previous.time:
 				trend.reason = "time_regression"
+			elif ordered_series and point.sequence < previous.sequence:
+				trend.reason = "invalid_sequence"
 			elif point.time == previous.time:
 				trend.reason = "duplicate" if point.position == previous.position else "conflicting_time"
+			elif ordered_series and point.sequence <= previous.sequence:
+				trend.reason = "invalid_sequence"
 			else:
 				# Compute BEFORE replacing the retained observation.
 				trend = _compare(previous, point, references, counts)
 			# Only commit a baseline after the transition has been resolved.
 			# Regression restarts at the new time; conflicting/unsafe pairs drop it.
-			if trend.reason not in ["conflicting_time", "unsafe_arithmetic", "invalid_interval"]:
+			if trend.reason not in ["conflicting_time", "unsafe_arithmetic", "invalid_interval", "invalid_sequence"]:
 				next[id] = point
+		if ordered_series:
+			series_previous = next.get(id, {}) if int(counts[id]) == 1 else {}
+			if series_previous.is_empty():
+				next.clear()
 		result.append(trend)
 	_previous = next
 	return result.duplicate(true)

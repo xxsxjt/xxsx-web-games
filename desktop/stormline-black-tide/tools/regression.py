@@ -35,6 +35,7 @@ SCRIPT_SUITES = (
     "storm_marker_visual_integration",
     "storm_marker_trends_visual_integration",
     "observation_integrity",
+    "stage50_live_storm_marker_trend_progression",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 
