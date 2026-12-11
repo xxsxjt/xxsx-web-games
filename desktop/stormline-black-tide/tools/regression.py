@@ -63,6 +63,7 @@ SCRIPT_SUITES = (
     "stage74_navigation_inspection_app",
     "stage75_terminal_replay_event_identity",
     "stage75_terminal_replay_event_identity_app",
+    "stage76_review_notification_cursor",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 

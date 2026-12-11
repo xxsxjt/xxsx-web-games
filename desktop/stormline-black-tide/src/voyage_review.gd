@@ -78,12 +78,7 @@ func observe(snapshot: Dictionary) -> void:
 	var time: Variant = snapshot.time
 	var has_event_id := _valid_event_id(snapshot.get("event_id", null))
 	var event_id: Variant = snapshot.event_id if has_event_id else null
-	var fresh_event := has_event_id and (not _has_last_event_id or _event_id_after(event_id, _last_event_id))
-	if fresh_event:
-		if _has_last_event_id and event_id is int and _last_event_id is int:
-			_notification_gap = _notification_gap or event_id - _last_event_id > 1
-		_last_event_id = event_id
-		_has_last_event_id = true
+	var fresh_event: bool = _advance_notification(event_id)
 	# Stable within-tick order is a presentation order, not sub-tick chronology.
 	if _rising(snapshot, "scanned"):
 		_add("scan_locked", time, "声纳锁定", "scanned", event_id)
@@ -124,14 +119,21 @@ func _reconcile_terminal(snapshot: Dictionary) -> void:
 		return
 	var has_event_id: bool = _valid_event_id(snapshot.get("event_id"))
 	var event_id: Variant = snapshot.event_id if has_event_id else null
-	if has_event_id and (not _has_last_event_id or _event_id_after(event_id, _last_event_id)):
-		if _has_last_event_id and event_id is int and _last_event_id is int:
-			_notification_gap = _notification_gap or event_id - _last_event_id > 1
-		_last_event_id = event_id
-		_has_last_event_id = true
+	_advance_notification(event_id)
 	_update_peak(snapshot)
 	_previous = _sample(snapshot)
 	_record_terminal(snapshot, snapshot.time, event_id)
+
+
+## Call only after snapshot validation, with an already normalized optional ID.
+func _advance_notification(event_id: Variant) -> bool:
+	if event_id == null or (_has_last_event_id and not _event_id_after(event_id, _last_event_id)):
+		return false
+	if _has_last_event_id and event_id is int and _last_event_id is int:
+		_notification_gap = _notification_gap or event_id - _last_event_id > 1
+	_last_event_id = event_id
+	_has_last_event_id = true
+	return true
 
 
 func _record_terminal(snapshot: Dictionary, time: Variant, event_id: Variant) -> void:
