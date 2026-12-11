@@ -46,6 +46,8 @@ SCRIPT_SUITES = (
     "stage62_voyage_review_payload_roundtrip",
     "stage63_voyage_review_expedition_isolation",
     "stage64_voyage_review_replay_rules",
+    "stage65_voyage_review_terminal_bootstrap",
+    "stage65_voyage_review_terminal_bootstrap_app",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 

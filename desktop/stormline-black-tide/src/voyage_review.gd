@@ -62,6 +62,11 @@ func begin(snapshot: Dictionary) -> void:
 		_last_event_id = snapshot.event_id
 		_has_last_event_id = true
 	_update_peak(snapshot)
+	# A frozen terminal baseline has no later sample; record only its endpoint,
+	# never infer earlier state edges or replay the baseline notification.
+	if snapshot.get("phase", null) is String and snapshot.phase in ["success", "failed"] \
+			and _valid_notification(snapshot):
+		_record_terminal(snapshot, snapshot.time, snapshot.event_id if _has_last_event_id else null)
 
 
 func observe(snapshot: Dictionary) -> void:
@@ -105,6 +110,11 @@ func observe(snapshot: Dictionary) -> void:
 			and float(_previous.overload) > 0.0 and float(snapshot.overload) == 0.0:
 		_add("risk_clear", time, "累计断索风险已回落至零", "overload", event_id)
 	_update_peak(snapshot)
+	_record_terminal(snapshot, time, event_id)
+	_previous = _sample(snapshot)
+
+
+func _record_terminal(snapshot: Dictionary, time: Variant, event_id: Variant) -> void:
 	var phase: String = snapshot.phase if snapshot.get("phase", null) is String else ""
 	if phase in ["success", "failed"]:
 		_finished = true
@@ -113,7 +123,6 @@ func observe(snapshot: Dictionary) -> void:
 		else:
 			var reason: String = snapshot.fail_reason if snapshot.get("fail_reason", null) is String else ""
 			_add("failed", time, "失败 · " + (reason if not reason.is_empty() else "原因未记录"), "phase", event_id)
-	_previous = _sample(snapshot)
 
 
 func view() -> Dictionary:
