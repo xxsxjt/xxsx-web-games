@@ -114,6 +114,26 @@ func observe(snapshot: Dictionary) -> void:
 	_previous = _sample(snapshot)
 
 
+## Main's authoritative terminal boundary only. Ordinary observe() keeps its
+## strict chronology; no second set of same-tick state edges is inferred here.
+func _reconcile_terminal(snapshot: Dictionary) -> void:
+	if not _active or _finished or snapshot.get("phase") not in ["success", "failed"] \
+			or not snapshot.get("contract_id") is String or snapshot.contract_id != _contract_id \
+			or not _same_expedition(snapshot) or not _time_number(snapshot, "time") \
+			or snapshot.time != _previous.time or not _valid_notification(snapshot):
+		return
+	var has_event_id: bool = _valid_event_id(snapshot.get("event_id"))
+	var event_id: Variant = snapshot.event_id if has_event_id else null
+	if has_event_id and (not _has_last_event_id or _event_id_after(event_id, _last_event_id)):
+		if _has_last_event_id and event_id is int and _last_event_id is int:
+			_notification_gap = _notification_gap or event_id - _last_event_id > 1
+		_last_event_id = event_id
+		_has_last_event_id = true
+	_update_peak(snapshot)
+	_previous = _sample(snapshot)
+	_record_terminal(snapshot, snapshot.time, event_id)
+
+
 func _record_terminal(snapshot: Dictionary, time: Variant, event_id: Variant) -> void:
 	var phase: String = snapshot.phase if snapshot.get("phase", null) is String else ""
 	if phase in ["success", "failed"]:

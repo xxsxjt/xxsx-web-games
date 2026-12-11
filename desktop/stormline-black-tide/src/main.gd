@@ -143,6 +143,7 @@ func _advance_simulation(delta: float, controls: Dictionary) -> void:
 		_update_navigation_leg(view)
 		_observe_navigation_approach(view)
 	if sim.phase != prior_phase and sim.phase in ["success", "failed"]:
+		review._reconcile_terminal(view)
 		_clear_navigation()
 		screen = "debrief"
 		if mode == "expedition":

@@ -70,6 +70,14 @@ func observe(public: Dictionary) -> void:
 		return
 	if point.time == last.time:
 		if public.phase in ["success", "failed"]:
+			# A valid terminal at the last timestamp is authoritative for every
+			# supported endpoint field; it contributes no same-tick distance.
+			if point.energy_spent == null or _active.energy_last == null:
+				_active.energy_available = false
+			elif float(point.energy_spent) < float(_active.energy_last):
+				_active.energy_available = false
+			_active.energy_last = point.energy_spent
+			_active.end = point
 			_retain("terminal")
 		return # presentation/duplicate samples do not change any reading
 	# Finite endpoints alone do not guarantee safe Vector2 subtraction/length.
