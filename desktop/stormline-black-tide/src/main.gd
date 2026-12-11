@@ -16,6 +16,7 @@ const NavigationApproach = preload("res://src/navigation_approach.gd")
 const NavigationMotion = preload("res://src/navigation_motion.gd")
 const NavigationInspection = preload("res://src/navigation_inspection.gd")
 const NavigationRoutePreview = preload("res://src/navigation_route_preview.gd")
+const NavigationReefPassages = preload("res://src/navigation_reef_passages.gd")
 const Segments = preload("res://src/voyage_segments.gd")
 const Reference = preload("res://src/voyage_reference.gd")
 const StormMarkers = preload("res://src/observed_storm_markers.gd")
@@ -895,11 +896,12 @@ func _present_expedition() -> void:
 		and public.get("phase") not in ["success", "failed"] and _deployment_matches(public)
 	var inspection: Dictionary = NavigationInspection.compose(public, navigation, _nav_leg_view, navigation_approach.view()) if inspectable else {}
 	var route_preview: Dictionary = NavigationRoutePreview.project(public, navigation) if inspectable else {}
+	var reef_passages: Dictionary = NavigationReefPassages.project(public, route_preview) if inspectable else {}
 	expedition_hud.present({"screen": screen, "state": expedition_state, "archive": _archive,
 		"file": expedition_file.get_file(), "offer": selected, "offers": offers, "launch": launch,
 		"services": services, "module_actions": module_actions, "work_order": work_order,
 		"navigation": navigation, "navigation_inspection": inspection, "inspection_available": inspectable,
-		"navigation_route_preview": route_preview,
+		"navigation_route_preview": route_preview, "navigation_reef_passages": reef_passages,
 		"muted": muted, "notice": _expedition_notice, "error": _expedition_error, "conflict": _expedition_conflict,
 		"confirmation": _confirmation, "restore_preview": _restore_preview_text, "pending": not _pending.is_empty(), "retryable": _pending.has("change"),
 		"pending_state": _pending.get("change", {}).get("state", {}),

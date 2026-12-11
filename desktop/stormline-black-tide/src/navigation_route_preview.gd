@@ -34,7 +34,7 @@ static func project(public: Variant, navigation: Variant) -> Dictionary:
 			return _empty("unavailable", "route", "剩余航线不可用 · 路线几何无效")
 	if index == points.size() and not navigation.active:
 		var finished: Dictionary = _empty("finished", "finished", "路线已手动走完 · N 换线；预览不完成目标")
-		finished.merge({"route_id": id, "route_label": route.label, "index": index, "count": points.size()})
+		finished.merge({"route_id": id, "route_label": route.label, "index": index, "count": points.size()}, true)
 		return finished
 	if index < 0 or index >= points.size() or not navigation.active:
 		return _empty("unavailable", "index", "剩余航线不可用 · 手动序号或启用状态无效")

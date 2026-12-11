@@ -11,18 +11,10 @@ static func project(public: Variant, selected: Variant) -> Dictionary:
 		return _unavailable("selection")
 	if not public is Dictionary or not _point(public.get("position")) or not _point(selected.get("point")):
 		return _unavailable("input")
-	if not public.get("hazards") is Array:
-		return _unavailable("hazards")
+	var hazard_error: String = validate_hazards(public.get("hazards"))
+	if not hazard_error.is_empty():
+		return _unavailable(hazard_error)
 	var hazards: Array = public.hazards
-	# Validate the entire publication before claiming a complete measurement.
-	for entry: Variant in hazards:
-		if not entry is Dictionary or not entry.get("kind", "reef") is String:
-			return _unavailable("hazard")
-		if entry.get("kind", "reef") != "reef":
-			continue
-		if not entry.get("name", "公开礁") is String or not _point(entry.get("position")) \
-			or not _number(entry.get("radius", 0.0)) or float(entry.get("radius", 0.0)) < 0.0:
-			return _unavailable("hazard")
 	if selected.point == public.position:
 		return {"state": "coincident", "available": false,
 			"text": "航点直连几何 · 与航点同点，无参考线段"}
@@ -45,25 +37,10 @@ static func project(public: Variant, selected: Variant) -> Dictionary:
 		var reef: Dictionary = hazards[index]
 		if reef.get("kind", "reef") != "reef":
 			continue
-		var offset: Vector2 = reef.position - public.position
-		if not offset.is_finite():
+		var geometry: Dictionary = reef_geometry(public.position, selected.point, reef)
+		if not geometry.available:
 			return _unavailable("arithmetic")
-		var ox: float = float(reef.position.x) - float(public.position.x)
-		var oy: float = float(reef.position.y) - float(public.position.y)
-		var dot: float = ox * dx + oy * dy
-		var fraction: float = dot / squared
-		if not is_finite(dot) or not is_finite(fraction):
-			return _unavailable("arithmetic")
-		fraction = clampf(fraction, 0.0, 1.0)
-		var rx: float = ox - fraction * dx
-		var ry: float = oy - fraction * dy
-		var distance_squared: float = rx * rx + ry * ry
-		if not is_finite(rx) or not is_finite(ry) or not is_finite(distance_squared) or distance_squared < 0.0:
-			return _unavailable("arithmetic")
-		var distance: float = sqrt(distance_squared)
-		var clearance: float = distance - float(reef.get("radius", 0.0))
-		if not is_finite(distance) or not is_finite(clearance):
-			return _unavailable("arithmetic")
+		var clearance: float = geometry.clearance_m
 		checked += 1
 		penetrating += 1 if clearance < 0.0 else 0
 		tangent += 1 if clearance == 0.0 else 0
@@ -102,3 +79,56 @@ static func _unavailable(reason: String) -> Dictionary:
 	var detail: String = "请选公开航点" if reason == "selection" else "公开几何不可用"
 	return {"state": "unavailable", "available": false, "reason": reason,
 		"text": "航点直连几何 · " + detail}
+
+
+## Complete publication validation, including entries after a valid/limiting reef.
+static func validate_hazards(hazards: Variant) -> String:
+	if not hazards is Array:
+		return "hazards"
+	for entry: Variant in hazards:
+		if not entry is Dictionary or not entry.get("kind", "reef") is String:
+			return "hazard"
+		if entry.get("kind", "reef") != "reef":
+			continue
+		if not entry.get("name", "公开礁") is String or not _point(entry.get("position")) \
+			or not _number(entry.get("radius", 0.0)) or float(entry.get("radius", 0.0)) < 0.0:
+			return "hazard"
+	return ""
+
+
+## Single finite segment/circle distance shared by both public projections.
+## Interior distance uses a determinant, avoiding residual cancellation at 1/49.
+## Endpoint distances use original coordinates; no epsilon changes classification.
+static func reef_geometry(origin: Vector2, target: Vector2, reef: Dictionary) -> Dictionary:
+	if not origin.is_finite() or not target.is_finite() or not validate_hazards([reef]).is_empty() \
+		or reef.get("kind", "reef") != "reef" or origin == target:
+		return {"available": false}
+	var segment: Vector2 = target - origin
+	var offset: Vector2 = reef.position - origin
+	if not segment.is_finite() or not offset.is_finite():
+		return {"available": false}
+	var dx: float = float(target.x) - float(origin.x)
+	var dy: float = float(target.y) - float(origin.y)
+	var ox: float = float(reef.position.x) - float(origin.x)
+	var oy: float = float(reef.position.y) - float(origin.y)
+	var ex: float = float(reef.position.x) - float(target.x)
+	var ey: float = float(reef.position.y) - float(target.y)
+	var squared: float = dx * dx + dy * dy
+	var dot: float = ox * dx + oy * dy
+	var cross: float = ox * dy - oy * dx
+	if not is_finite(squared) or squared <= 0.0 or not is_finite(dot) or not is_finite(cross):
+		return {"available": false}
+	var length_m: float = sqrt(squared)
+	var perpendicular: float = absf(cross) / length_m
+	var start_distance: float = sqrt(ox * ox + oy * oy)
+	var end_distance: float = sqrt(ex * ex + ey * ey)
+	var along: float = dot / length_m
+	var distance: float = start_distance if dot <= 0.0 else (end_distance if dot >= squared else perpendicular)
+	var clearance: float = distance - float(reef.get("radius", 0.0))
+	for value: float in [length_m, perpendicular, start_distance, end_distance, along, distance, clearance]:
+		if not is_finite(value):
+			return {"available": false}
+	return {"available": true, "length_m": length_m, "along_m": along,
+		"perpendicular_m": perpendicular, "start_distance_m": start_distance, "end_distance_m": end_distance,
+		"distance_m": distance, "clearance_m": clearance,
+		"relation": "penetrating" if clearance < 0.0 else ("tangent" if clearance == 0.0 else "separated")}

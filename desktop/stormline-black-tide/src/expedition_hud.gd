@@ -87,6 +87,8 @@ func present(view: Dictionary) -> void:
 	_view = view.duplicate()
 	_view["navigation_inspection"] = view.get("navigation_inspection", {}).duplicate(true)
 	_view["navigation_route_preview"] = view.get("navigation_route_preview", {}).duplicate(true) if _can_inspect(view) else {}
+	var passages: Variant = view.get("navigation_reef_passages")
+	_view["navigation_reef_passages"] = passages.duplicate(true) if _can_inspect(view) and passages is Dictionary else {}
 	# Retain the parallel records/trends as one isolated presentation snapshot.
 	var markers: Variant = view.get("storm_markers")
 	_view["storm_markers"] = markers.duplicate(true) if markers is Dictionary else {}
@@ -539,6 +541,9 @@ func _build_inspection(body: VBoxContainer) -> void:
 	var preview: Dictionary = _view.get("navigation_route_preview", {})
 	var route_panel := _card(body, "剩余航线预览")
 	_label(route_panel, String(preview.get("text", "剩余航线不可用")), 18).name = "RoutePreviewText"
+	var passages: Dictionary = _view.get("navigation_reef_passages", {})
+	var passages_panel := _card(body, "逐礁接触区间")
+	_label(passages_panel, String(passages.get("text", "逐礁接触区间 · 公开几何不可用")), 18).name = "ReefPassagesText"
 	_label(body, "米制；航向零指北，方位以北为基准。公开几何不表示安全走廊；仍须手动驾驶，不自动导航或完成目标。", 17, MUTED).name = "InspectionBoundary"
 
 

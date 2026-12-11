@@ -369,3 +369,10 @@
 - **边界。** 新纯无状态 navigation_route_preview 只读原 captured public 与 Navigation.project；严格验证唯一身份／active／int index／全部 1–3 有效点／当前点一致，失效不选替代／截断／回填，不发部分总距；零距无虚构方位，坏 hazards 仍保持原 clearance 不可用语义。Main 独立 presentation 字段仅经原 guard，观察器及 snapshot 捕获顺序不改，无模拟／经济／v1／快玩／玩家文件变更。
 - **定向实测。** 两个独立新入口，官方 Godot4.3 headless／Dummy：纯投影 **751**、实际 MainScene／State／Store／原生控件 **5333**，共 **6084 项／0失败／0引擎诊断**；Python runner **7测试通过**。旧／损管实际付费开航、独立等价 Sim 合法逐步及自然失败、完整基线／文件字节、生命周期／持键／三快玩、四尺寸长短 Unicode／多行／resize 的原生几何覆盖；synthetic 故障／布局不冒称实际驾驶或真人渲染。首轮夹具失败及修正另录，不累计重复。
 - **保留与待验。** 99 原测试、89 历史 docs 字节不变，原计划精确追加；90 原注册原序及 runner 其余字节不变，末尾仅新增两个唯一入口。最终源码指纹一致、隔离 profile 无意外玩家档，文本 UTF-8 LF 无隐形水印，临时证据仅 tools/runtime/stage78-route-preview 读回后清理。按短会话限制未跑完整回归；全量仍须实际测量零失败／零诊断且 **>=164580 及任何更高基线**，不以定向数拼接冒称。未 GUI／真人、导出／EXE／ZIP、网页、Git／同步／发布；不宣称整体完工。详见 docs/stage-78-paused-remaining-route-preview.md。
+
+## 阶段 79 / v0.2.45：暂停航线逐礁接触区间（2026-12-12）
+
+- **本地实现，完整门禁待验。** 新增纯无状态 NavigationReefPassages；同次冻结公开快照／Stage78 预览经整份验证，逐段保留所有手动步骤，按接触起距／原礁索引显示独立区间、最小有符号净距、端点截取与剩余折线累计米制参考。重名／重叠／同礁多段不合并，不以无接触声称安全；重复／零长不自动推进。损坏或区间失败整份 unavailable，原距离预览独立保留。
+- **依赖与实际呈现。** Clearance 共享单礁几何并修复49 m共线抵消、保持原 schema／优先级／严格 tie／无宽容差；Preview finished merge 显式覆盖真实元数据。Main 原 inspectable 守卫内复用同一 public，不增 snapshot 或改变观察器；HUD 深复制并在原五组／Stage78 后加普通 wrapping Label 卡片，沿用唯一原生滚动与生命周期清理。
+- **定向实测。** 官方 Godot4.3 headless／Dummy，两个新独立入口最终 **2074＋5439＝7513 项／零失败／零引擎诊断**，完整源码指纹一致、隔离 profile 无意外玩家档；runner 自测7项通过。首轮13项弦长舍入失败已修复且原断言保留。解析／严格拒绝／深所有权与真实旧／损管付费开航／等价 Sim／完整 State、档案及观察器不变、原生长短布局／滚动／全生命周期覆盖。布局和异常数据为 synthetic；headless几何不当作真人渲染。
+- **保留及范围。** 101 既有测试及 90 历史文档字节不变，原计划精确追加，92原注册原序及执行逻辑不变、末尾仅追加两个唯一存在入口。12个允许路径交付，runtime证据读回后清理，不交付缓存／profile／产物。全量仍待实际默认注册测量 **>=170685及任何更高已测基线** 且零失败／诊断；不拼接历史与定向计数、不宣称阶段完整完成。未GUI／真人／EXE／ZIP／网页／Git／父目录／同步／发布。见 docs/stage-79-paused-route-reef-passages.md。
