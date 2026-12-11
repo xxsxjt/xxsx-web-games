@@ -103,6 +103,7 @@ var _navigation_summary: Label
 var _navigation_detail: Label
 var _navigation_leg: Label
 var _navigation_approach: Label
+var _navigation_motion: Label
 var _navigation_note: Label
 var _navigation_fitting := false
 var _navigation_pick: OptionButton
@@ -173,6 +174,9 @@ func present(view: Dictionary) -> void:
 	if not is_node_ready():
 		return
 	var screen := String(view.get("screen", "briefing"))
+	if not bool(view.get("expedition_ui", false)) or screen not in ["running", "paused"]:
+		_navigation_motion.text = ""
+		_navigation_motion.hide()
 	if bool(view.get("expedition_ui", false)) and screen != "running":
 		_show_screen("expedition")
 		_curtain.hide()
@@ -346,6 +350,8 @@ func _build_live() -> void:
 	_navigation_leg.hide()
 	_navigation_approach = _label(nav, "", 16, TEAL, true)
 	_navigation_approach.hide()
+	_navigation_motion = _label(nav, "", 16, TEAL, true)
+	_navigation_motion.hide()
 	_navigation_note = _label(nav, "参考环≠拖缆／安全走廊 · 手动驾驶", 16, DIM, true)
 	_segment_panel = _panel(_live, true)
 	_segment_panel.anchor_left = 0.5
@@ -390,6 +396,9 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 	_navigation_approach.visible = bool(view.get("expedition_ui", false)) and view.has("navigation_approach")
 	var approach: Dictionary = _dictionary(view.get("navigation_approach", {}))
 	_navigation_approach.text = String(approach.get("text", "距变未建立 · 请选点")) if _navigation_approach.visible else ""
+	_navigation_motion.visible = bool(view.get("expedition_ui", false)) and view.has("navigation_motion")
+	var motion: Dictionary = _dictionary(view.get("navigation_motion", {}))
+	_navigation_motion.text = String(motion.get("text", "相对运动不可用")) if _navigation_motion.visible else ""
 	_navigation_note.text = "起点=选点／手动下一点时船位；预选在开航后建立。手动驾驶与 B 切点；参考线／环≠安全走廊。" if _navigation_leg.visible else "参考环≠拖缆／安全走廊 · 手动驾驶"
 	var expedition := _dictionary(view.get("expedition", {}))
 	var in_expedition := not expedition.is_empty()

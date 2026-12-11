@@ -13,6 +13,7 @@ const ExpeditionStore = preload("res://src/expedition_store.gd")
 const Catalog = preload("res://src/expedition_catalog.gd")
 const Navigation = preload("res://src/public_navigation.gd")
 const NavigationApproach = preload("res://src/navigation_approach.gd")
+const NavigationMotion = preload("res://src/navigation_motion.gd")
 const Segments = preload("res://src/voyage_segments.gd")
 const Reference = preload("res://src/voyage_reference.gd")
 const StormMarkers = preload("res://src/observed_storm_markers.gd")
@@ -176,6 +177,8 @@ func _publish(delta: float, snap_camera: bool = false) -> void:
 		var hud_view := view.duplicate()
 		hud_view["navigation"] = Navigation.project(view, _nav_route, _nav_index)
 		if mode == "expedition":
+			if screen in ["running", "paused"]:
+				hud_view["navigation_motion"] = NavigationMotion.project(view, hud_view.navigation)
 			if screen == "running":
 				_update_navigation_leg(view)
 			hud_view["navigation_leg"] = _nav_leg_view.duplicate(true)
