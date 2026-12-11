@@ -78,6 +78,8 @@ SCRIPT_SUITES = (
     "stage83_navigation_route_chart_contacts_app",
     "stage85_navigation_route_contact_focus",
     "stage85_navigation_route_contact_focus_app",
+    "stage86_navigation_route_contact_profile",
+    "stage86_navigation_route_contact_profile_app",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 

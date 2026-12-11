@@ -2,6 +2,9 @@ extends Control
 ## Native draw surface; only projects an owned frozen HUD source on resize.
 signal projected(payload: Dictionary)
 signal focus_changed(payload: Dictionary)
+signal profile_changed(payload: Dictionary)
+const Profile = preload("res://src/navigation_route_contact_profile.gd")
+var _profile_cache: Dictionary = {}
 const Focus = preload("res://src/navigation_route_contact_focus.gd")
 var _focus: RefCounted = Focus.new()
 var _focus_payload: Dictionary = {}
@@ -35,6 +38,8 @@ func clear() -> void:
 	_payload.clear()
 	_focus.clear()
 	_focus_payload.clear()
+	_profile_cache.clear()
+	profile_changed.emit({})
 	focus_changed.emit({})
 	queue_redraw()
 
@@ -50,6 +55,14 @@ func _reproject() -> void:
 	var layers: Dictionary = Contacts.project_layers(_contact_source, _source, _route_id, size)
 	_payload = layers.chart
 	_contacts_payload = layers.contacts
+	_profile_cache = Profile.unavailable(String(_contacts_payload.get("reason", "source")))
+	# project_layers has checked EVERY candidate, not only this selected row.
+	if bool(_contacts_payload.get("available", false)) and bool(_payload.get("available", false)):
+		for i: int in range(_source.rows.size()):
+			if _source.rows[i].route_id == _route_id:
+				_profile_cache = Profile.build(_source.rows[i], _contact_source.rows[i], String(_contacts_payload.state))
+				if bool(_profile_cache.get("available", false)):
+					_profile_cache["binding"] = {"world": _source.duplicate(true), "source": _contact_source.duplicate(true), "route_id": _route_id}
 	_refresh_focus()
 	projected.emit(_payload.duplicate(true))
 	queue_redraw()
@@ -135,8 +148,18 @@ func clear_contact_focus() -> void:
 	_refresh_focus()
 
 
+func select_contact_focus(identity: Variant) -> bool:
+	if not is_inside_tree() or not bool(_profile_cache.get("available", false)) \
+		or not bool(_contacts_payload.get("available", false)) or not bool(_payload.get("available", false)):
+		return false
+	var accepted: bool = _focus.select(identity, _contacts_payload)
+	_refresh_focus()
+	return accepted
+
+
 func _refresh_focus() -> void:
 	_focus_payload = _focus.project(_contacts_payload, _payload)
+	profile_changed.emit({"profile": _profile_cache.duplicate(true), "focus": _focus_payload.duplicate(true)})
 	focus_changed.emit(_focus_payload.duplicate(true))
 	queue_redraw()
 

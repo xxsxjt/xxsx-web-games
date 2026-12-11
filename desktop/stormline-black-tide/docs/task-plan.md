@@ -424,3 +424,11 @@
 - **绑定与清理。** HUD／Control 私有内存绑定完整冻结 world／contact source／route_id；同内容重建与 resize 保身份，零尺寸布局仅在 Stage84 完整验证后转移身份，不留旧像素。换候选／任意绑定变化／坏末候选或非法源即清除，基础图独立降级。恢复／关闭／终局／资格／部署／pending／conflict／confirmation／返坞／重读／重开／三快玩／节点移除及旧 deferred 均覆盖。按钮仅消费已验证层，原 projected 每次重投影一次；无额外采样／导航／持久字段或经济写入。
 - **最终 focused 实测。** 两个新独立 SceneTree，官方4.3 headless／Dummy，经原 runner 显式 .txt 日志及 tools/runtime 隔离 profile：纯规则112、真实应用1009，共1121项／零失败／零引擎诊断，两个退出0；Python runner自测7项通过。每条真实旧／损管付费路径8候选／3接触，原生pressed、完整Sim／State／Store／导航／观察器／主备档／成绩sidecar指纹及少量合法恢复步骤的独立Sim比较通过；四尺寸／长短Unicode多行／重叠／异常终局明确synthetic，无真人渲染验收。summary passed=true、sources_unchanged=true、无意外玩家档；中间重跑不重复累计。
 - **保留及待验。** 109个原测试及96个历史docs逐文件哈希不变，计划原127703字节仅追加，runner原序／逻辑字节保持，仅末尾各注册新入口一次，102脚本唯一且文件齐全。指纹、实现与实测见 docs/stage-85-paused-route-chart-contact-focus.md；UTF-8 LF无隐形水印，临时证据读回后清理。未跑完整默认回归／总数未复测；正式仍须单次>=193103及任何更高已验证基线、零失败／诊断，不拼接历史或focused数。不称阶段完整验收；未Git／父目录／远端同步／GUI／真人／独立editor／PCK／EXE／ZIP／网页／发布。
+
+
+## 阶段 86 / v0.2.52：暂停航线累计里程接触剖面
+
+- **feature。** 原公开航线图示卡片增加完整候选 0 至原 distance_m 的米制剖面，共轴逐条保留所有原步骤／接触及零长步骤；穿入带／重合正 span 圆点、相切菱形、截取方框、定位轮廓与文字。普通 wrapping Label 与原生行按钮保留完整名称／索引／原累计范围／原 span；唯一候选、原 contacts.text、三个 Stage85 按钮和唯一滚动保留。
+- **绑定与只读。** 原 project_layers 完整列表及当前投影通过后从同次冻结源建缓存，坏末候选拒绝；纯 helper 只组织／归一化／投影既有字段，不重算几何或累计。原 Focus 唯一身份，行按钮仅三字段，双向同步、不重投影或采新快照；深复制、世代守卫、原生命周期／焦点／滚动夹紧沿用，不改 Main／Sim／State／Store、经济、观察器或 v1／三快玩。
+- **实际 focused。** 官方4.3 headless／Dummy，两个新增入口最终同次纯规则118＋真实应用3278＝3396项、零失败／零引擎诊断、退出各0；Python runner自测7项通过，summary passed=true／sources_unchanged=true／无意外玩家档。真实旧／损管各8候选3接触、完整只读指纹及少量独立Sim；四尺寸、重叠、坏源、旧回调和长短Unicode多行为明确synthetic原生布局，无真人渲染验收。原tests／历史docs逐文件指纹不变，计划仅追加，runner仅末尾注册两个入口。
+- **待验门禁。** 短会话未跑完整默认回归，全量实际总数未测；正式仍须单次>=194224且不低于任何更高已验证基线，零失败／诊断，不拼接历史／focused／重跑计数。实现、实测及保留指纹见 docs/stage-86-paused-route-contact-distance-profile.md。runtime临时证据读回后清理，交付文本UTF-8 LF无隐形水印；未Git／父目录／远端同步／GUI／真人／独立import／PCK／EXE／ZIP／网页或发布，不宣称阶段完整验收。

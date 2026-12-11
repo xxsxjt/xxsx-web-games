@@ -5,6 +5,7 @@ extends CanvasLayer
 signal requested(action: String, value: String)
 
 const RouteChart = preload("res://src/navigation_route_chart.gd")
+const ContactProfileView = preload("res://src/navigation_route_contact_profile_view.gd")
 const RouteChartView = preload("res://src/navigation_route_chart_view.gd")
 const RouteChartContacts = preload("res://src/navigation_route_chart_contacts.gd")
 const Catalog = preload("res://src/expedition_catalog.gd")
@@ -45,6 +46,7 @@ var _chart_legend: Label
 var _chart_contacts_text: Label
 var _chart_focus_text: Label
 var _chart_focus_state: Dictionary = {}
+var _chart_profile_view: ContactProfileView
 var _view: Dictionary = {}
 var _buttons: Dictionary = {}
 var _focus_first := ""
@@ -138,12 +140,12 @@ func scroll_with_key(key: Key) -> void:
 
 
 func _rebuild(preserve_context: bool) -> void:
-	_invalidate_chart_view()
 	var owner := get_viewport().gui_get_focus_owner()
 	var focus_id := ""
 	var chart_focus: bool = preserve_context and owner is OptionButton and owner.name == "RouteChartSelector"
 	if preserve_context and owner != null and owner.has_meta("expedition_button"):
 		focus_id = String(owner.get_meta("expedition_button"))
+	_invalidate_chart_view()
 	var scroll_y: int = _scroll.scroll_vertical if preserve_context and is_instance_valid(_scroll) else 0
 	if is_instance_valid(_page):
 		_root.remove_child(_page)
@@ -588,7 +590,11 @@ func _invalidate_chart_view() -> void:
 	if is_instance_valid(_chart_view):
 		_chart_focus_state = _chart_view.contact_focus_state() if _inspection_open and _can_inspect(_view) else {}
 		_chart_view.focus_changed.disconnect(_chart_focus_changed)
+		_chart_view.profile_changed.disconnect(_chart_profile_changed)
 		_chart_view.clear()
+	if is_instance_valid(_chart_profile_view):
+		_chart_profile_view.clear()
+	_chart_profile_view = null
 	_chart_view = null
 	_chart_selector = null
 	_chart_legend = null
@@ -663,6 +669,11 @@ func _build_route_chart(body: VBoxContainer) -> void:
 	_button(focus_actions, "清除定位", "route_contact_clear", false, _clear_chart_contact)
 	_chart_focus_text = _label(panel, "", 17)
 	_chart_focus_text.name = "RouteChartContactFocusText"
+	_chart_profile_view = ContactProfileView.new()
+	_chart_profile_view.name = "RouteContactDistanceProfile"
+	panel.add_child(_chart_profile_view)
+	_chart_profile_view.selected.connect(_select_chart_contact.bind(_chart_profile_view, _chart_view))
+	_chart_view.profile_changed.connect(_chart_profile_changed)
 	_chart_view.focus_changed.connect(_chart_focus_changed)
 	_chart_view.projected.connect(_chart_projected)
 	var saved_focus: Dictionary = _chart_focus_state.duplicate(true)
@@ -1108,3 +1119,21 @@ func _chart_focus_changed(payload: Dictionary) -> void:
 		var button: Button = _buttons.get(pair[0])
 		if is_instance_valid(button):
 			button.disabled = not bool(payload.get(pair[1], false))
+
+
+func _select_chart_contact(identity: Dictionary, origin: ContactProfileView, chart: RouteChartView) -> void:
+	if visible and _inspection_open and _can_inspect(_view) and is_instance_valid(_chart_view) \
+		and origin == _chart_profile_view and chart == _chart_view:
+		_chart_view.select_contact_focus(identity.duplicate(true))
+
+
+func _chart_profile_changed(payload: Dictionary) -> void:
+	if not is_instance_valid(_chart_profile_view):
+		return
+	_chart_profile_view.update_profile(payload.get("profile", {}), payload.get("focus", {}))
+	for key: String in _buttons.keys():
+		if key.begins_with("route_profile_"):
+			_buttons.erase(key)
+	for row: Dictionary in _chart_profile_view.get("_rows"):
+		var button: Button = row.button
+		_buttons[String(button.get_meta("expedition_button"))] = button
