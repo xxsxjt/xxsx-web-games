@@ -6,6 +6,7 @@ const KINDS := ["scan_locked", "tow_attached", "tug_collision", "cargo_collision
 const REPLAY_FIELDS := ["kind", "time", "label", "evidence", "event_id"]
 const REPLAY_EVIDENCE := ["scanned", "tow_attached", "event_id", "event_id", "tension", "tension", "overload", "phase", "phase"]
 const MAX_REPLAY_INTEGER_TIME := 9007199254740991
+const REPLAY_SCHEMA := "stormline-voyage-events/1"
 
 var _active := false
 var _contract_id := ""
@@ -139,7 +140,22 @@ func view() -> Dictionary:
 ## Pure retained-ledger/old-review projection. Replay metadata is never trusted.
 ## Verification covers representation, not voyage completeness or authenticity.
 static func replay(data: Variant) -> Dictionary:
-	var ledger: Variant = data.get("events", []) if data is Dictionary else data
+	var input: Variant = data
+	if input is String:
+		var json := JSON.new()
+		if json.parse(input) != OK or not _strict_replay_json(input):
+			return _replay_result("invalid", "json")
+		input = json.data
+		if not input is Dictionary or not input.has("schema"):
+			return _replay_result("invalid", "schema")
+	var versioned: bool = input is Dictionary and input.has("schema")
+	if versioned:
+		# Reject unsupported versions before even reading their event representation.
+		if not input.schema is String or input.schema != REPLAY_SCHEMA:
+			return _replay_result("invalid", "schema")
+		if not input.has("events"):
+			return _replay_result("invalid", "envelope")
+	var ledger: Variant = input.get("events", []) if input is Dictionary else input
 	if not ledger is Array:
 		return _replay_result("invalid", "ledger_type")
 	if ledger.size() > MAX_EVENTS:
@@ -168,6 +184,11 @@ static func replay(data: Variant) -> Dictionary:
 		if entry.label.is_empty() or entry.label.length() > 120:
 			return _replay_result("invalid", "label_limit")
 		var time: Variant = entry.time
+		if versioned:
+			var decoded_time: Dictionary = _decode_replay_scalar(time)
+			if not decoded_time.valid:
+				return _replay_result("invalid", "scalar_tag")
+			time = decoded_time.value
 		if not _replay_time(time):
 			return _replay_result("invalid", "time")
 		# Integral timestamps normalize only where integer/float equality is exact.
@@ -175,6 +196,11 @@ static func replay(data: Variant) -> Dictionary:
 		if time is float and time <= MAX_REPLAY_INTEGER_TIME and time == floor(time):
 			time = int(time)
 		var event_id: Variant = entry.get("event_id", null)
+		if versioned:
+			var decoded_id: Dictionary = _decode_replay_scalar(event_id)
+			if not decoded_id.valid:
+				return _replay_result("invalid", "scalar_tag")
+			event_id = decoded_id.value
 		if event_id != null and not _replay_number(event_id):
 			return _replay_result("invalid", "event_id")
 		if entry.evidence == "event_id" and event_id == null:
@@ -205,6 +231,71 @@ static func replay(data: Variant) -> Dictionary:
 		result.fingerprint = payload.sha256_text()
 		result.text = "公开事件校验通过 · SHA-256 %s（仅保留节点）" % result.fingerprint.left(12)
 	return result
+
+
+static func _strict_replay_json(text: String) -> bool:
+	# Godot's parser deliberately permits trailing commas, raw string controls and
+	# loose numbers. Check strict JSON tokens as well; JSON.parse checks grammar.
+	var syntax := RegEx.create_from_string(r'"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"|true|false|null|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|[{}\[\]:,]|[ \t\r\n]+')
+	var offset: int = 0
+	var depth: int = 0
+	var previous: String = ""
+	var previous_scalar: bool = false
+	while offset < text.length():
+		var token_match: RegExMatch = syntax.search(text, offset)
+		if token_match == null or token_match.get_start() != offset:
+			return false
+		var token: String = token_match.get_string()
+		offset = token_match.get_end()
+		if token[0] in [" ", "\t", "\r", "\n"]:
+			continue
+		if depth == 0 and not previous.is_empty():
+			return false
+		var scalar: bool = token not in ["{", "}", "[", "]", ":", ","]
+		if scalar and previous_scalar:
+			return false
+		if token in ["{", "["]:
+			depth += 1
+		elif token in ["}", "]"]:
+			if previous == ",":
+				return false
+			depth -= 1
+		previous = token
+		previous_scalar = scalar
+	return depth == 0 and not previous.is_empty()
+
+
+static func _decode_replay_scalar(value: Variant) -> Dictionary:
+	if value == null:
+		return {"valid": true, "value": null}
+	var invalid := {"valid": false}
+	if not value is Array or value.size() != 2 or not value[0] is String or not value[1] is String:
+		return invalid
+	var text: String = value[1]
+	match value[0]:
+		"i64":
+			var negative: bool = text.begins_with("-")
+			var digits: String = text.substr(1) if negative else text
+			if digits.is_empty() or digits.length() > 19 \
+					or (digits.length() > 1 and digits.begins_with("0")) or (negative and digits == "0"):
+				return invalid
+			for index in range(digits.length()):
+				var code: int = digits.unicode_at(index)
+				if code < 48 or code > 57:
+					return invalid
+			var limit: String = "9223372036854775808" if negative else "9223372036854775807"
+			if digits.length() == 19 and digits > limit:
+				return invalid
+			return {"valid": true, "value": text.to_int()}
+		"f64le":
+			if text.length() != 16:
+				return invalid
+			for index in range(text.length()):
+				var code: int = text.unicode_at(index)
+				if not ((code >= 48 and code <= 57) or (code >= 65 and code <= 70) or (code >= 97 and code <= 102)):
+					return invalid
+			return {"valid": true, "value": text.hex_decode().decode_double(0)}
+	return invalid
 
 
 static func _finite_number(value: Variant) -> bool:

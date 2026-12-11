@@ -225,3 +225,12 @@
 - **实测。** 官方Godot4.3 headless/Dummy经原runner仅运行新Stage61套件96项及原tide_survey全51项，共 **147项／0失败／0诊断**；Python runner **7测试通过**。新覆盖A/B向外跨界、持续越界、完整75步重采、范围内／向内／静止精确边界、普通部分进度、松键和通知顺序／交付效果；原安全／高险输入模型旅程均成功。证据 `/tmp/stormline-stage61-range-final-t2fgyfa9/qa/summary.json` 源码指纹一致、隔离profile无意外玩家档。首次证据路径已存在导致启动前退出，改用新建/tmp父目录后两入口全部通过，首次未执行引擎或断言。最终调用点检查后保留原四参数helper入口并补3项兼容断言；此前144项通过的运行不重复计入新增覆盖。
 - **保留与断言棘轮。** 73份原测试／helper逐字节不变，66旧注册原序，仅追加一套，现67脚本／69默认检查，路径齐全无重复；历史文档不改，本计划仅追加，文本UTF-8 LF无隐形水印。继承指挥方 **98839** 下界并新增实测96项，保留加新增下界为 **98935**；这不是全量实测，本轮实际只测147项Godot及7项Python。完整回归与实际总数仍待集成侧执行。
 - **未执行。** 未跑全量／其他独立应用或模拟套件／独立editor／GUI真人／PCK／EXE／ZIP／网页／Git／远端同步或读回，不访问父目录。日志和临时证据均在外部/tmp，无工作区.log／.tmp。精确行为、改动清单、夹具边界和证据见 `docs/stage-61-survey-completion-range-integrity.md`；不宣称完整阶段验收或发行。
+
+
+## 阶段 62 / v0.2.29：版本化航次复盘载荷往返（定向验证完成，完整集成待执行）
+
+- **行为。** Review.replay 新增 canonical JSON String／带 schema Dictionary 入口，严格要求 `stormline-voyage-events/1` 和 events Array；未知／非String schema 在读取事件前拒绝，JSON String 缺schema不回退旧包装。除JSON.parse语法检查外验证严格JSON词法，拒绝Godot容忍的尾逗号、原始字符串控制字符及非标准数值。规范i64十进制文本先检查格式和有符号64位范围再转int，16位十六进制f64le按小端直接还原double，保留ID整数／浮点类型、相邻int64、全部有限浮点位及正负零，null ID继续有效；时间仍按原规则归一化精确整数／负零。
+- **校验与兼容。** 解码结果直接进入原字段、kind/evidence、时间、通知ID、标签、时间序／同刻序／终局序及16节点上限验证；坏JSON／envelope／标量／后续事件整单返回稳定invalid，无部分events／payload／指纹。状态和指纹等调用方metadata不可信，全部由事件重新计算。旧raw Array及无schema Dictionary路径、缺events的旧默认、忽略嵌套replay metadata、canonical输出字节、空指纹规则及Review.view保留首尾语义不改。三合同、模拟／HUD／经济、v1及内存复盘契约不变，无持久字段或磁盘入口。
+- **实测。** 原runner仅选原Stage58回放输入683项（包含完整原回放231项）及新增独立Stage62套件1175项，最终合计 **1858项／0失败／0诊断**；Python runner **7测试通过**。新覆盖空／单／多／最大账本、String／Dictionary等价与重编码、严格JSON、schema优先拒绝、损坏标量、int64／分数／subnormal／最大有限浮点／有符号零、边界原子拒绝、不可变输入、旧包装与实际Review.view成功／失败及省略24节点整合。最终证据 `/tmp/stormline-stage62-final-9jec3ohi/qa/summary.json`，源码指纹一致且隔离profile无意外玩家档案。首次两入口已有1832项全通过，后补严格JSON检查及26项断言再运行上述相同两入口；首次执行不重复计为新增断言，无失败或诊断。
+- **保留与棘轮。** 所有原tests/*.gd与tests/*.cjs逐字节不变；67旧注册原序保留，只追加新套件一次，现68脚本／70默认检查，路径齐全无重复。本计划仅追加，历史stage文档不改，六个指定改动文件UTF-8 LF且无隐形格式／水印字符。继承 **98935** 下界并加1175项独立实测新断言，保留加新增下界 **100110（>=98935）**；这是保留计算，不是全量实测。完整总数仍待集成侧执行，不把重复运行或683项旧覆盖计入新增。
+- **未执行。** 未跑完整回归、其他独立应用／模拟套件、editor导入、GUI／真人试玩、PCK／EXE／ZIP、网页或远端同步／读回；未用Git或访问父目录。显式引擎日志与隔离profile全部位于外部/tmp，无工作区.log／.tmp。改动清单、命令及边界见 `docs/stage-62-voyage-review-payload-roundtrip.md`；不宣称整体完工、发行或同步完成。
