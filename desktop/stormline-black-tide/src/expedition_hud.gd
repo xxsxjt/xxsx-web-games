@@ -685,7 +685,7 @@ func _build_confirmation(body: VBoxContainer, actions: HBoxContainer, kind: Stri
 			accept = "结算放弃并退出" if kind == "abandon_quit" else "确认返港"
 		"restore":
 			title = "恢复上一份有效备份"
-			text = "若存在坏主档，先另存坏主档，再恢复验证通过的备份；进度可能比主档旧。有中断部署仍需救援返港。"
+			text = String(_view.get("restore_preview", "备份预览已失效，请取消后重新查看。"))
 			accept = "确认恢复"
 		"retreat":
 			title = "终止整段远征"
@@ -712,6 +712,24 @@ func _build_confirmation(body: VBoxContainer, actions: HBoxContainer, kind: Stri
 	_action(actions, "取消 [Esc]", "cancel", false)
 	_action(actions, accept, "confirm", true)
 	_focus_first = "cancel"
+
+
+static func backup_restore_text(backup: Dictionary) -> String:
+	# Receives a validated state; only the detached string reaches the HUD view.
+	var identity: String = String(backup.campaign_id)
+	var status_names: Dictionary = {"dock": "船坞", "active": "航行中（已保存出航）", "completed": "六部署已完成", "retreated": "已撤退终局"}
+	var text: String = "远征 %s…%s\n档案修订 %d · 已交付 %d / 6\n海区 %d：%s · 航段 %d / 2\n状态：%s\n资金 %d · 材料 %d\n船体 %.1f%% · 电量 %.1f%%" % [
+		identity.substr(0, 8), identity.right(6), int(backup.revision), backup.path.size(),
+		int(backup.sector), Catalog.sector_name(int(backup.sector)), int(backup.leg) + 1,
+		status_names[backup.status], int(backup.credits), int(backup.parts), float(backup.hull), float(backup.battery)]
+	if backup.has("damage_control"):
+		text += "\n保存破口 %.2f · 预装封堵包 %d" % [float(backup.damage_control.breach), int(backup.damage_control.kits)]
+	if backup.status == "active":
+		text += "\n含活动部署：恢复后须选择继续并另行确认中断返港；船体 -15、电量 -20、压力 +2，不退航费、不发奖，不恢复驾驶帧。"
+		if backup.has("damage_control"):
+			text += " 中断救援破口另 +0.35，预装封堵包全部损失。"
+	text += "\n\n这是上一份备份，可能较旧；此处仅显示该备份实际保存的进度。预览和取消不会保存。确认前将重新核对来源；若有变化，请重读后重新查看。"
+	return text
 
 
 func _resource_strip(parent: Control, state: Dictionary) -> void:

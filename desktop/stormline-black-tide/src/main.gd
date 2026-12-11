@@ -38,6 +38,8 @@ var _expedition_notice := ""
 var _expedition_error := false
 var _expedition_conflict := false
 var _confirmation := ""
+var _restore_quote: Dictionary = {}
+var _restore_preview_text := ""
 var _terminal: Dictionary = {}
 # Only a stopped voyage can have a pending write. Retry this exact candidate
 # with its original CAS revision, not a newly calculated settlement.
@@ -97,6 +99,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_clear_restore_preview()
 	storm_markers.clear()
 	voyage_reference.clear()
 
@@ -478,6 +481,7 @@ func _on_expedition_requested() -> void:
 
 
 func _read_expedition() -> void:
+	_clear_restore_preview()
 	storm_markers.clear()
 	_clear_navigation()
 	segments.clear()
@@ -502,12 +506,21 @@ func _on_expedition_action(action: String, value: String) -> void:
 	if action == "mute":
 		_on_mute_requested()
 		return
+	if action == "reload" and _confirmation == "restore":
+		_clear_restore_preview()
+		_confirmation = ""
 	if not _confirmation.is_empty():
 		if action == "confirm":
 			_accept_confirmation()
 		elif action == "cancel":
+			_clear_restore_preview()
 			_confirmation = ""
 			_present_expedition()
+		return
+	if action == "confirm" and screen == "archive":
+		_clear_restore_preview()
+		_feedback("没有可用的备份预览，请重新查看备份。", true)
+		_present_expedition()
 		return
 	if action == "quit":
 		_on_quit_requested()
@@ -565,8 +578,15 @@ func _on_expedition_action(action: String, value: String) -> void:
 						else:
 							screen = "dock"
 				"restore":
-					if not _archive.ok and _archive.backup_available:
+					_clear_restore_preview()
+					var preview: Dictionary = _expedition_store.preview_backup_restore()
+					if preview.ok and preview.get("ready", false):
+						_restore_quote = preview.quote.duplicate(true)
+						_restore_preview_text = ExpeditionHUD.backup_restore_text(preview.state)
 						_confirmation = "restore"
+					else:
+						_expedition_conflict = bool(preview.conflict)
+						_feedback(String(preview.message), true)
 		"dock":
 			if action.begins_with("queue_"):
 				_queue_work_order(action.trim_prefix("queue_"), value)
@@ -625,8 +645,16 @@ func _ask_confirmation(action: String) -> void:
 	_publish(0.0)
 
 
+func _clear_restore_preview() -> void:
+	_restore_quote = {}
+	_restore_preview_text = ""
+
+
 func _accept_confirmation() -> void:
 	var action := _confirmation
+	var quote: Dictionary = _restore_quote.duplicate(true)
+	var preview_ready: bool = not _restore_preview_text.is_empty() and not quote.is_empty() and screen == "archive" and mode == "expedition" and not _expedition_conflict
+	_clear_restore_preview()
 	_confirmation = ""
 	match action:
 		"launch":
@@ -643,7 +671,11 @@ func _accept_confirmation() -> void:
 			if not _close_deployment("abandon", sim.snapshot(), action == "abandon_quit"):
 				screen = "paused"
 		"restore":
-			var restored := _expedition_store.restore_backup()
+			if not preview_ready:
+				_feedback("没有可用的备份预览，请重新查看备份。", true)
+				_present_expedition()
+				return
+			var restored: Dictionary = _expedition_store.restore_backup(quote)
 			if restored.ok:
 				_archive = restored
 				expedition_state = restored.state
@@ -816,6 +848,10 @@ func _find_offer(offers: Array, id: String) -> Dictionary:
 
 
 func _present_expedition() -> void:
+	if mode != "expedition" or screen != "archive":
+		_clear_restore_preview()
+		if _confirmation == "restore":
+			_confirmation = ""
 	if mode != "expedition" or screen == "running":
 		expedition_hud.close()
 		return
@@ -844,7 +880,7 @@ func _present_expedition() -> void:
 		"services": services, "module_actions": module_actions, "work_order": work_order,
 		"navigation": Navigation.project(_navigation_public(), _nav_route, _nav_index),
 		"muted": muted, "notice": _expedition_notice, "error": _expedition_error, "conflict": _expedition_conflict,
-		"confirmation": _confirmation, "pending": not _pending.is_empty(), "retryable": _pending.has("change"),
+		"confirmation": _confirmation, "restore_preview": _restore_preview_text, "pending": not _pending.is_empty(), "retryable": _pending.has("change"),
 		"pending_state": _pending.get("change", {}).get("state", {}),
 		"terminal": _terminal, "review": review.view(), "segments": segments.view(),
 		"storm_markers": storm_markers.view() if screen in ["paused", "debrief"] else {},

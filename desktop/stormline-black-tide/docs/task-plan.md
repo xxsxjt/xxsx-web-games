@@ -287,3 +287,11 @@
 - **改动与覆盖。** 仅src/expedition_state.gd、新增独立tests/stage68_expedition_snapshot_payload_guards_test.gd、tools/regression.py末尾注册一次、project.godot版本0.2.35、本计划追加及docs/stage-68-expedition-snapshot-guard-consolidation.md。75个原suite顺序保留且Stage68唯一新增，现76项注册路径齐全；全部82个原测试文件SHA256一致。新入口经普通State动作构造旧／损管档及chart合同，覆盖外层精确键、token、新增/缺失字段、所有快照必填字段、身份／phase／数值／boolean／非有限／扫描／拖缆／reason／损管／制图约束，放弃与成功dock相邻数、额外公开snapshot字段、成功／失败／abandon／中断控制、拒绝完整字节原子性／重复拒绝／返回深隔离和旧中断非空拒绝；Stage67矩阵由原套件保留。
 - **定向验证。** 原runner经官方Godot4.3 headless／Dummy运行Stage67 1215项与Stage68独立6184项，各成功入口零失败／零诊断，执行共 **7399项**；Python runner单测 **7项通过**。一次初始Stage68执行捕获测试fixture身份类型比较的引擎诊断；仅收窄身份测试输入并加入守卫短路用例，修正后的独立Stage68重跑通过，初次运行不重复计数。最终runner证据 `/tmp/stormline-stage68-q3xlo0fp/qa/summary.json` 与 `/tmp/stormline-stage68-q3xlo0fp/corrected/summary.json` 均源码指纹不变、隔离profile无意外玩家档案；完整命令见阶段文档。
 - **棘轮与边界。** 沿用继承下限 **109040**，这是全量集成必须实测的门槛，不是本轮的实测全量总数；7399是定向入口实测数，不将继承值与定向数拼接申报。短会话最多两个Godot入口已用，完整注册套件全量断言数与零失败验收仍待集成。未做GUI／真人／导出／EXE／ZIP／网页／Git／远端同步或发布，阶段不代表整体完成。
+
+
+## 阶段 70 / v0.2.37：已验证备份恢复预览（定向验证完成，完整集成待执行）
+
+- **预览与确认。** Store新增严格有界只读备份预览，深复制有效状态及主档存在／大小／SHA-256、备份大小／SHA-256内存quote，不写文件或改变观察基线。保留观察冲突、有效主档、无效备份、不可读／超容量及Stage56未来架构含超v1大小信封的拒绝。可选绑定恢复参数兼容原无参数API；显式空／畸形／变化quote不降级。恢复产物前核验来源，replacement staging验证后、rename前再核对主档／备份／所需坏档归档，冲突保留胜出字节并只清本轮replacement；已验证归档可保留，不承诺回滚或跨进程原子锁。save_state与v1规则不变。
+- **原生界面。** Restore每次新预览，Main私存quote，HUD仅消费独立进度文本，展示ID／revision／交付数／海区航段／状态／资金材料／船体电池及实际存在的损管事实。上一份备份可能较旧，不推断坏主档或保证最新；活动部署仍需原Continue及单独中断返港确认和扣损。取消／Escape／完成／失败／重读／离开Archive／teardown清空；缺预览不得确认，不偷换候选。失败显示实际Store原因且不变已加载状态，冲突沿用显式重读，成功停留Archive。三合同快玩／成绩、工单、经济和遥测保留。
+- **验证与保留。** 原selected-suite runner仅运行新增Store **374** 与MainScene／原生HUD **206**，合计 **580** 项／0失败／0诊断；Python runner **7测试通过**。证据 `/tmp/stormline-stage70-focused-1/summary.json`，源码指纹前后一致，隔离profile无意外玩家档案。真实文件／Store轮换备份与确定性原I/O seam覆盖来源竞争，无Sim修改、sleep或生产测试钩子。既有测试／历史阶段文档逐字节不变，原注册顺序保留，仅末尾新增两个唯一入口；原计划精确前缀保留。详见 `docs/stage-70-verified-backup-recovery-preview.md`。
+- **待集成边界。** 全量必须另行实测所有注册套件零失败／零诊断且至少 **121077** 断言；580仅是定向实测，不与继承下限拼接申报全量。未运行完整回归／独立editor／GUI／真人／导出／EXE／ZIP／网页／Git／远端同步或发布，不访问项目父目录。新夹具、日志、profile均在/tmp，无工作区.log／.tmp，不宣称完整集成、整体完工或发行。

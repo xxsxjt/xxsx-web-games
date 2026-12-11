@@ -54,6 +54,8 @@ SCRIPT_SUITES = (
     "stage68_expedition_snapshot_payload_guards",
     "stage69_terminal_voyage_telemetry_reconciliation",
     "stage69_terminal_voyage_telemetry_reconciliation_app",
+    "stage70_backup_recovery_preview",
+    "stage70_backup_recovery_preview_app",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 

@@ -6,6 +6,8 @@ const MAX_BYTES := 98304
 const RECOVERY_MAX_BYTES := 1048576
 const FORMAT := "stormline-expedition"
 const VERSION := 1
+# Identity sentinel distinguishes omission from explicitly supplied null/empty data.
+const _UNQUOTED_RESTORE: Array = [ &"legacy_restore" ]
 
 var _path: String
 var _observed := false
@@ -84,50 +86,123 @@ func save_state(state: Dictionary, expected_revision: int) -> Dictionary:
 	return _result(true, verified.state, "远征已保存。", true, false, FileAccess.file_exists(_path + ".bak"))
 
 
-func restore_backup() -> Dictionary:
-	var current := _read(_path)
+func preview_backup_restore() -> Dictionary:
+	# Deliberately do not observe: inspecting cannot acknowledge another writer.
+	var current: Dictionary = _read(_path)
+	var backup: Dictionary = _read(_path + ".bak")
+	var refused: Dictionary = _recovery_refusal(current, backup)
+	if not refused.is_empty():
+		refused["ready"] = false
+		return refused
+	var preview: Dictionary = _result(true, backup.state, "已验证上一份备份；预览不写入档案。", bool(current.exists), false, true)
+	preview["ready"] = true
+	preview["quote"] = _restore_quote(current, backup)
+	return preview
+
+
+func _recovery_refusal(current: Dictionary, backup: Dictionary) -> Dictionary:
+	var reason: String = ""
+	var message: String = ""
+	var conflict: bool = false
+	if _observed and not _same_observation(current):
+		reason = "primary_changed"
+		message = "主档已变化，请重新读取后再决定恢复。"
+		conflict = true
+	elif current.ok:
+		reason = "primary_valid"
+		message = "主档有效，无需回滚；不会用旧备份覆盖有效进度。"
+	elif current.get("raw_read", false) and _uses_newer_schema(current.bytes):
+		# Inspect recognizable future envelopes even above the v1 size limit.
+		reason = "primary_newer_schema"
+		message = "主档使用较新的不受支持架构版本；禁止恢复旧备份或归档覆盖。"
+	elif not backup.ok:
+		reason = "backup_unavailable"
+		message = "没有可验证的远征备份：" + String(backup.message)
+	elif current.exists and not current.get("raw_read", false):
+		reason = "primary_unreadable"
+		message = "坏主档超过有界恢复容量或不能完整读取，已停止恢复。"
+	if reason.is_empty():
+		return {}
+	var refused: Dictionary = _result(false, {}, message, bool(current.exists), conflict, bool(backup.ok))
+	refused["reason"] = reason
+	return refused
+
+
+func _restore_quote(current: Dictionary, backup: Dictionary) -> Dictionary:
+	return {"primary_exists": bool(current.exists), "primary_size": int(current.size),
+		"primary_digest": String(current.digest), "backup_size": int(backup.size),
+		"backup_digest": String(backup.digest)}
+
+
+func _valid_restore_quote(quote: Variant) -> bool:
+	if not quote is Dictionary or quote.size() != 5:
+		return false
+	if not quote.get("primary_exists") is bool or not quote.get("primary_size") is int or not quote.get("backup_size") is int:
+		return false
+	for key: String in ["primary_digest", "backup_digest"]:
+		if not quote.get(key) is String:
+			return false
+	var primary: String = quote.primary_digest
+	var backup: String = quote.backup_digest
+	if backup.length() != 64 or not backup.is_valid_hex_number(false) or backup != backup.to_lower() or quote.backup_size < 1 or quote.backup_size > MAX_BYTES:
+		return false
+	if not quote.primary_exists:
+		return quote.primary_size == -1 and primary.is_empty()
+	return quote.primary_size >= 0 and quote.primary_size <= RECOVERY_MAX_BYTES and primary.length() == 64 and primary.is_valid_hex_number(false) and primary == primary.to_lower()
+
+
+func restore_backup(expected_quote: Variant = _UNQUOTED_RESTORE) -> Dictionary:
+	var quoted: bool = not is_same(expected_quote, _UNQUOTED_RESTORE)
+	if quoted and not _valid_restore_quote(expected_quote):
+		var invalid: Dictionary = _result(false, {}, "备份预览凭据无效，请重新查看备份后确认。")
+		invalid["reason"] = "invalid_restore_quote"
+		return invalid
+	var current: Dictionary = _read(_path)
 	if not _observed:
 		_observe(current)
-	if not _same_observation(current):
-		return _result(false, {}, "主档已变化，请重新读取后再决定恢复。", bool(current.exists), true)
-	if current.ok:
-		return _result(false, {}, "主档有效，无需回滚；不会用旧备份覆盖有效进度。", true)
-	var backup := _read(_path + ".bak")
-	# Inspect raw bytes even above MAX_BYTES, before any recovery artifact I/O.
-	# A recognizable future envelope is progress this build cannot interpret.
-	if current.get("raw_read", false) and _uses_newer_schema(current.bytes):
-		var refused := _result(false, {}, "主档使用较新的不受支持架构版本；禁止恢复旧备份或归档覆盖。", true, false, bool(backup.ok))
-		refused["reason"] = "primary_newer_schema"
+	var backup: Dictionary = _read(_path + ".bak")
+	if quoted and expected_quote != _restore_quote(current, backup):
+		return _result(false, {}, "预览后主档或备份已变化，请重读档案并重新查看备份。", bool(current.exists), true, bool(backup.ok))
+	var refused: Dictionary = _recovery_refusal(current, backup)
+	if not refused.is_empty():
 		return refused
-	if not backup.ok:
-		return _result(false, {}, "没有可验证的远征备份。", bool(current.exists))
 	if current.exists:
-		if not current.get("raw_read", false):
-			return _result(false, {}, "坏主档超过有界恢复容量或不能完整读取，已停止恢复。", true, false, true)
-		var archive := _path + ".corrupt-" + String(current.digest).substr(0, 12)
-		var archive_error := _archive_bytes(archive, current.bytes)
+		var archive: String = _path + ".corrupt-" + String(current.digest).substr(0, 12)
+		var archive_error: String = _archive_bytes(archive, current.bytes)
 		if not archive_error.is_empty():
 			return _result(false, {}, "不能保留坏主档：" + archive_error, true, false, true)
-		var archived := _read(archive)
+		var archived: Dictionary = _read(archive)
 		if not archived.get("raw_read", false) or archived.digest != current.digest or archived.bytes != current.bytes:
 			return _result(false, {}, "坏主档归档读回指纹不一致，已停止恢复。", true, true, true)
-	# Re-read both source files after archive I/O. The valid backup and corrupt
-	# primary must still match the exact snapshots that were inspected above.
-	var primary_check := _read(_path)
-	var backup_check := _read(_path + ".bak")
-	var archive_check := _read(_path + ".corrupt-" + String(current.digest).substr(0, 12)) if current.exists else {}
+	# Stage and verify before the FINAL source/archive check. Only this attempt's
+	# replacement is removed on conflict; a verified corrupt archive may remain.
+	var temp: String = _path + ".tmp-" + Crypto.new().generate_random_bytes(6).hex_encode()
+	var error: String = _write_checked(temp, backup.bytes)
+	if not error.is_empty():
+		_remove(temp)
+		return _result(false, {}, "恢复失败：" + error, bool(current.exists), false, true)
+	var staged: Dictionary = _read(temp)
+	if not staged.ok or staged.digest != backup.digest or staged.bytes != backup.bytes:
+		_remove(temp)
+		return _result(false, {}, "恢复临时档案读回验证失败；主档未替换。", bool(current.exists), false, true)
+	var primary_check: Dictionary = _read(_path)
+	var backup_check: Dictionary = _read(_path + ".bak")
+	var archive_check: Dictionary = _read(_path + ".corrupt-" + String(current.digest).substr(0, 12)) if current.exists else {}
 	var archive_verified: bool = not current.exists
 	if current.exists:
 		archive_verified = bool(archive_check.get("raw_read", false)) \
 			and String(archive_check.get("digest", "")) == String(current.digest) \
 			and archive_check.get("bytes", PackedByteArray()) == current.bytes
-	if (not _same_observation(primary_check) or not backup_check.ok or backup_check.digest != backup.digest
-		or backup_check.bytes != backup.bytes or not archive_verified):
-		return _result(false, {}, "恢复期间主档或备份改变，未替换。", bool(current.exists), true, true)
-	var error := _replace_bytes(_path, backup.bytes)
-	if not error.is_empty():
-		return _result(false, {}, "恢复失败：" + error, bool(current.exists), false, true)
-	var restored := _read(_path)
+	if (not _same_observation(primary_check) or _restore_quote(primary_check, backup_check) != _restore_quote(current, backup)
+		or primary_check.bytes != current.bytes or not backup_check.ok or backup_check.bytes != backup.bytes or not archive_verified):
+		_remove(temp)
+		return _result(false, {}, "恢复期间主档、备份或坏档归档改变，未替换；请重读档案。", bool(primary_check.exists), true, true)
+	# Detectable races are narrowed; this is still not a cross-process lock.
+	var renamed: Error = DirAccess.rename_absolute(_absolute(temp), _absolute(_path))
+	if renamed != OK:
+		_remove(temp)
+		return _result(false, {}, "恢复失败：文件替换失败（错误 %d）。" % renamed, bool(current.exists), false, true)
+	var restored: Dictionary = _read(_path)
 	if not restored.ok or restored.digest != backup.digest or restored.bytes != backup.bytes:
 		return _result(false, {}, "恢复后读回失败，请重新读取。", bool(restored.exists), true, true)
 	_observe(restored)
