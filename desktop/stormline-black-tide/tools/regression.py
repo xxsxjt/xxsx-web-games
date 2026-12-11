@@ -66,6 +66,8 @@ SCRIPT_SUITES = (
     "stage76_review_notification_cursor",
     "stage77_resilient_radar_survey",
     "stage77_resilient_radar_survey_app",
+    "stage78_navigation_route_preview",
+    "stage78_navigation_route_preview_app",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 

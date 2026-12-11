@@ -361,3 +361,11 @@
 - **真实集成。** Main／HUD／world 消费当前航次公开快照，暂停冻结，有效数据恢复即替换；终局、返坞、重读、active 丢失及快玩切换清除旧信息。仅呈现与生命周期门变化，不改 Sim／State／Store／Catalog／Damage／Records／Review、v1、合同、经济或成绩／sidecar。
 - **定向实测。** 官方 Godot4.3 headless／Dummy、显式 `.txt` 日志及 `/tmp` 隔离 profile；雷达入口 **1588**、应用入口 **2457**，合计 **4045 项／0 失败／0 引擎诊断**，含新增 **1110** 项。继承完整 world/radar 和两改装六部署制图应用场景；12 次实际保存交付、14 次取样，失败／中断／冲突仍覆盖。Python runner **7 个测试通过**。最终 `/tmp/stage77-resume-final/summary.json` 已读回，源码指纹一致且 profile 无意外玩家档。开发重跑修复新增夹具的布局时序与重读入口，不削弱断言。
 - **保留与门禁。** 原测试及历史阶段文档保留，计划只追加，runner 原注册与逻辑不改，仅末尾增加两个有文件的唯一入口；文本 UTF-8 LF 无隐形水印。当前90脚本／92默认检查未全量实测，权威全量断言下界 **159425** 及任何更高实测基线保留。详见 `docs/stage-77-resilient-radar-survey-overlay.md`；无独立 editor／GUI／真人／PCK／EXE／ZIP／网页／Git／父目录／发布／远端读回，不将定向通过冒称全量集成或完整验收。
+
+
+## 阶段 78 / v0.2.44：暂停剩余航线预览（2026-12-12）
+
+- **实现。** 原远征暂停航点仪表正文增加无操作的剩余航线段，保留原路线顺序／手动序号，冻结船位起算首段，后续点间直线参考，米／北基准方位／原公开礁圈净距及几何总距；仍须手动 B，到点不推进。普通 wrapping Label 复用现有单一 ScrollContainer、延迟布局与 scroll clamp，原五组读数／暂停操作保留。
+- **边界。** 新纯无状态 navigation_route_preview 只读原 captured public 与 Navigation.project；严格验证唯一身份／active／int index／全部 1–3 有效点／当前点一致，失效不选替代／截断／回填，不发部分总距；零距无虚构方位，坏 hazards 仍保持原 clearance 不可用语义。Main 独立 presentation 字段仅经原 guard，观察器及 snapshot 捕获顺序不改，无模拟／经济／v1／快玩／玩家文件变更。
+- **定向实测。** 两个独立新入口，官方 Godot4.3 headless／Dummy：纯投影 **751**、实际 MainScene／State／Store／原生控件 **5333**，共 **6084 项／0失败／0引擎诊断**；Python runner **7测试通过**。旧／损管实际付费开航、独立等价 Sim 合法逐步及自然失败、完整基线／文件字节、生命周期／持键／三快玩、四尺寸长短 Unicode／多行／resize 的原生几何覆盖；synthetic 故障／布局不冒称实际驾驶或真人渲染。首轮夹具失败及修正另录，不累计重复。
+- **保留与待验。** 99 原测试、89 历史 docs 字节不变，原计划精确追加；90 原注册原序及 runner 其余字节不变，末尾仅新增两个唯一入口。最终源码指纹一致、隔离 profile 无意外玩家档，文本 UTF-8 LF 无隐形水印，临时证据仅 tools/runtime/stage78-route-preview 读回后清理。按短会话限制未跑完整回归；全量仍须实际测量零失败／零诊断且 **>=164580 及任何更高基线**，不以定向数拼接冒称。未 GUI／真人、导出／EXE／ZIP、网页、Git／同步／发布；不宣称整体完工。详见 docs/stage-78-paused-remaining-route-preview.md。
