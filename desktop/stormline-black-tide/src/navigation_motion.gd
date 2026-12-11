@@ -30,16 +30,10 @@ static func project(public: Variant, selected: Variant) -> Dictionary:
 	var transverse: float = velocity.dot(right)
 	# fmod preserves tiny signed headings; strict bounds avoid wrapf's endpoint snap.
 	var heading: float = fmod(float(public.heading), TAU)
-	if heading < -PI:
-		heading += TAU
-	elif heading >= PI:
-		heading -= TAU
+	heading = _fold_bounded_angle(heading)
 	var bearing: float = atan2(unit.x, -unit.y)
 	var angle: float = bearing - heading
-	if angle < -PI:
-		angle += TAU
-	elif angle >= PI:
-		angle -= TAU
+	angle = _fold_bounded_angle(angle)
 	var degrees: float = rad_to_deg(angle)
 	if not is_finite(toward) or not is_finite(transverse) or not is_finite(heading) \
 		or not is_finite(bearing) or not is_finite(angle) or not is_finite(degrees):
@@ -53,6 +47,16 @@ static func project(public: Variant, selected: Variant) -> Dictionary:
 		"toward_mps": toward, "transverse_mps": transverse,
 		"bow_text": bow_text, "toward_text": toward_text, "transverse_text": transverse_text,
 		"text": "船首相对：%s\n当前快照投影 · %s · %s" % [bow_text, toward_text, transverse_text]}
+
+
+## Precondition: finite input already in [-TAU, TAU] from the two callers above.
+## One strict fold only; this helper does not reduce arbitrary headings.
+static func _fold_bounded_angle(angle: float) -> float:
+	if angle < -PI:
+		angle += TAU
+	elif angle >= PI:
+		angle -= TAU
+	return angle
 
 
 static func _point(value: Variant) -> bool:

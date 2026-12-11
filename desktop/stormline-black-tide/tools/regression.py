@@ -58,6 +58,7 @@ SCRIPT_SUITES = (
     "stage70_backup_recovery_preview_app",
     "stage71_navigation_motion",
     "stage71_navigation_motion_app",
+    "stage72_navigation_motion_stability",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 
