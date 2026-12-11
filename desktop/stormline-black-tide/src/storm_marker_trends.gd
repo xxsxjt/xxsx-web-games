@@ -38,7 +38,11 @@ func observe(records: Variant, ordered_series: bool = false) -> Array[Dictionary
 	var references: Array[Dictionary] = []
 	var series_previous: Dictionary = {}
 	if ordered_series and points.size() == 1 and not _previous.is_empty():
-		series_previous = _previous.values().back()
+		# Freeze the accepted baseline before replaying or committing this refresh.
+		series_previous = _previous.values().back().duplicate(true)
+		if _previous.size() == 1 and not points[0].is_empty() and points[0] == series_previous:
+			# A repeated singleton is neutral and does not replace owned history.
+			return [_neutral(points[0].sequence, "duplicate")]
 	var reference_previous: Dictionary = series_previous
 	for point: Dictionary in points:
 		if point.is_empty() or int(counts[point.sequence]) != 1:
