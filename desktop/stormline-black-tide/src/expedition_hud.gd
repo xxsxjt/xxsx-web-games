@@ -87,7 +87,7 @@ func present(view: Dictionary) -> void:
 	if not same_page or not inspectable:
 		_inspection_open = false
 	_view = view.duplicate()
-	for field: String in ["navigation_inspection", "navigation_route_preview", "navigation_reef_passages"]:
+	for field: String in ["navigation_inspection", "navigation_route_preview", "navigation_reef_passages", "navigation_route_comparison"]:
 		var reading: Variant = view.get(field)
 		_view[field] = reading.duplicate(true) if inspectable and reading is Dictionary else {}
 	# Retain the parallel records/trends as one isolated presentation snapshot.
@@ -545,6 +545,9 @@ func _build_inspection(body: VBoxContainer) -> void:
 	var passages: Dictionary = _view.get("navigation_reef_passages", {})
 	var passages_panel := _card(body, "逐礁接触区间")
 	_label(passages_panel, String(passages.get("text", "逐礁接触区间 · 公开几何不可用")), 18).name = "ReefPassagesText"
+	var comparison: Dictionary = _view.get("navigation_route_comparison", {})
+	var comparison_panel := _card(body, "公开航线对照")
+	_label(comparison_panel, String(comparison.get("text", "公开航线对照不可用")), 18).name = "RouteComparisonText"
 	_label(body, "米制；航向零指北，方位以北为基准。公开几何不表示安全走廊；仍须手动驾驶，不自动导航或完成目标。", 17, MUTED).name = "InspectionBoundary"
 
 

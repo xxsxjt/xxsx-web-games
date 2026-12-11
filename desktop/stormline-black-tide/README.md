@@ -1,6 +1,6 @@
 # 风暴线：黑潮回收 / Stormline: Black Tide
 
-当前开发版本：**0.2.46 / Stage 80**（导航礁圈几何核与暂停呈现稳定化）。统一既有严格类型验证与路线长度校验，修复极小弦长精度回退及暂停仪表呈现清理；保留 Stage 79 接触区间、Stage 78 预览和原暂停操作，不新增玩法或存档字段。定向测试与完整回归的证据边界见 [阶段记录](docs/stage-80-navigation-reef-geometry-stabilization.md)。
+当前开发版本：**0.2.47 / Stage 81**（暂停公开航线对照）。远征暂停航点仪表按原序展示全部公开候选，从同一冻结船位计算完整折线总距及逐礁接触摘要；与原剩余航线手动进度口径并列，只读且不排名、不推荐、不自动选线。兼容既有档案及三合同快玩。focused 验证与未执行门禁见 [阶段记录](docs/stage-81-paused-public-route-comparison.md)。
 
 Stage 77 韧性雷达测绘叠层：部分测绘快照整块停用，原雷达区域区分无快照、数据不完整和可用，随当前航次更新与清理。范围、定向验证与待集成边界见 [阶段记录](docs/stage-77-resilient-radar-survey-overlay.md)。
 

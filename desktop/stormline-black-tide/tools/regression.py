@@ -70,6 +70,8 @@ SCRIPT_SUITES = (
     "stage78_navigation_route_preview_app",
     "stage79_navigation_reef_passages",
     "stage79_navigation_reef_passages_app",
+    "stage81_navigation_route_comparison",
+    "stage81_navigation_route_comparison_app",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 
