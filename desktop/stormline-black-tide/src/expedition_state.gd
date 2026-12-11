@@ -367,15 +367,17 @@ static func _snapshot_valid(s: Dictionary, data: Variant, terminal: bool = true)
 		return false
 	if not snap.fail_reason is String or snap.fail_reason.length() > 256:
 		return false
+	# Share the existing failed-settlement predicate; success cannot reward a failure.
+	var terminal_failure: bool = flooded or snap.hull <= 0 or snap.battery <= 0 or snap.cargo_integrity <= 0 or snap.time >= float(contract.deadline) or snap.overload >= 1
 	if not terminal:
-		return not flooded and snap.hull > 0 and snap.battery > 0 and snap.cargo_integrity > 0 and snap.time < float(contract.deadline) and snap.overload < 1 and snap.dock < 1 and snap.fail_reason.is_empty() and (snap.phase != "return" or (snap.scanned and snap.tow_attached))
+		return not terminal_failure and snap.dock < 1 and snap.fail_reason.is_empty() and (snap.phase != "return" or (snap.scanned and snap.tow_attached))
 	if snap.phase == "success":
 		if contract.has("tide_stations"):
 			var survey: Variant = snap.get("tide_survey")
 			if not survey is Dictionary or not _integer(survey.get("completed"), contract.tide_stations.size(), contract.tide_stations.size()):
 				return false
-		return not flooded and snap.scanned and snap.tow_attached and is_equal_approx(float(snap.dock), 1.0) and snap.hull > 0 and snap.battery > 0 and snap.cargo_integrity > 0 and snap.time < float(contract.deadline) and snap.fail_reason.is_empty()
-	return not snap.fail_reason.is_empty() and (flooded or snap.hull <= 0 or snap.battery <= 0 or snap.cargo_integrity <= 0 or snap.time >= float(contract.deadline) or snap.overload >= 1)
+		return not terminal_failure and snap.scanned and snap.tow_attached and is_equal_approx(float(snap.dock), 1.0) and snap.fail_reason.is_empty()
+	return not snap.fail_reason.is_empty() and terminal_failure
 
 
 static func _path_valid(path: Variant) -> bool:

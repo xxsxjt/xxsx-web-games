@@ -271,3 +271,11 @@
 - **改动与保留。** 仅 src/main.gd、src/voyage_reference.gd、两个新增 Stage66 独立入口、tools/regression.py 末尾各追加一次、project.godot 版本、本计划追加和新 docs/stage-66-expedition-settlement-after-telemetry-loss.md。所有既有测试与历史阶段文档逐字节保留，72原注册顺序不变，现74唯一齐全；改动文本 UTF-8 LF 无隐形格式／水印。Sim／Catalog／Damage／State／Store／review／手动段／工单／导航与 v1 字段不改。
 - **定向实测。** 原 runner 仅选两个新增 headless／Dummy 入口；纯规则645项（新增独立227），应用732项（新增独立49），共1377项／0失败／0诊断；Python runner 7测试通过。应用真实保存付费开航、合法驾驶自然成败，逐步独立Sim相等；仅可选参考观察器在航行中途注入坏样本。覆盖原 State 结算／单revision／档案相等、旧隐藏选择参考及初始空参考、真实备份阻塞与多次不可变重试、成功不提升、重复幂等、冲突胜出字节／重读和继续开航；保留正常提升／旧无损管无能耗／成绩sidecar检查。证据 /tmp/stormline-stage66-handoff-final-20261211/summary.json；首次四项新夹具备份列表期望失败已修正，修正及收尾加固后通过，开发重复不计新增。
 - **棘轮与待验。** 保留指挥方105585下界，独立新增276，推导保留加新增下界105861；这是结构保留计算，不是全量实测。短会话禁止worker跑完整回归，实际全量总数与零失败集成验收仍待执行；未把定向通过当作完整阶段验收。未独立editor／GUI／真人／PCK／EXE／ZIP／网页／Git／远端同步读回，不访问父目录，所有生成夹具、显式日志和profile均在/tmp，无工作区.log／.tmp；不宣称整体完工或发行。
+
+
+## 阶段 67 / v0.2.34：远征成功终局完整性（定向验证完成，完整集成待执行）
+
+- **问题与行为。** State原失败结算识别 `overload >= 1`，成功分支漏查过载，导致其他字段合法的伪成功可获奖推进。现有失败条件在字段／范围校验后合并为单个显式bool，成功与非终态取反复用、失败保留原reason要求；船体／电池／货物<=0、时间>=合同deadline、过载>=1、可选水位>=100的严格边界不变。拒绝发生在奖励／损伤投影／路径／revision／history写入之前，完整原档和返回档不变，无部分结算。
+- **兼容与改动。** 仅src/expedition_state.gd、新增tests/stage67_expedition_success_terminal_integrity_test.gd、tools/regression.py末尾一次注册、project.godot版本0.2.34、本计划追加及docs/stage-67-expedition-success-terminal-integrity.md。三合同、模拟器、Catalog／Damage／main／Store、公开API／返回形状及v1持久字段不变；成功原奖励／六部署推进、失败救援扣损／不发奖语义保留。74原注册顺序不变，现75路径唯一齐全；81个既有测试与原文档逐字节保留，原计划为精确前缀，无删改／弱化／跳过／重排断言；改动文本UTF-8 LF无隐形水印。
+- **定向实测。** 官方Godot4.3 headless／Dummy原runner仅选原expedition_state（379）和新Stage67（1215），一次共1594项／0失败／0诊断，两入口退出0；Python runner 7测试通过。新套件独立使用生产严格边界及相邻binary64值，覆盖旧／损管档、首次／末次部署、成功／失败对照、无reason拒绝、整档／经济／合同／路径／历史原子不变、返回隔离、重复拒绝及完整六部署含chart合法旅程。纯规则输入不冒称自然驾驶；main先State校验后Store的流程仅静态检查，不宣称应用实测。精确命令与结果见Stage67文档，证据/tmp/stormline-stage67-83agnjq3/qa/summary.json；源码指纹前后一致，隔离profile无意外玩家档案。
+- **棘轮与边界。** 保留指挥方107825下界，独立新套件1215项，推导保留加新增下界109040；不是全量实测总数，379旧项不重复算新增。遵守最多两个Godot脚本入口，不跑完整回归；全量至少107825项及零失败集成仍待执行。未独立editor／应用或Sim入口／GUI／真人／PCK／EXE／ZIP／网页／Git／同步读回，不访问父目录，显式日志／profile／保存与范围核验证据均在/tmp，无工作区.log／.tmp；不宣称整体完工或发行。

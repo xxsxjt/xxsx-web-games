@@ -50,6 +50,7 @@ SCRIPT_SUITES = (
     "stage65_voyage_review_terminal_bootstrap_app",
     "stage66_reference_measurement_availability",
     "stage66_expedition_settlement_without_reference_app",
+    "stage67_expedition_success_terminal_integrity",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 
