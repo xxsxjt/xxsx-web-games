@@ -75,7 +75,9 @@ static func _valid(source: Variant, world: Dictionary) -> bool:
 				or step.get("origin") != origin or step.get("target") != route.points[j].position \
 				or step.get("label") != route.points[j].label or not step.get("state") is String \
 				or not step.get("contacts") is Array or not Clearance.is_number(step.get("distance_m")) \
-				or step.distance_m < 0.0 or step.get("reference_start_m") != cumulative \
+				or step.distance_m < 0.0 or step.distance_m != Clearance.route_length(origin, route.points[j].position) \
+				or not Clearance.is_number(step.get("reference_start_m")) \
+				or not Clearance.is_number(step.get("reference_end_m")) or step.reference_start_m != cumulative \
 				or step.get("reference_end_m") != cumulative + step.distance_m:
 				return false
 			var previous_start: float = -1.0
@@ -120,6 +122,16 @@ static func _contact_valid(contact: Variant, step: Dictionary, id: String, reefs
 
 
 static func project(source: Variant, world: Dictionary, id: String, size: Vector2) -> Dictionary:
+	return project_layers(source, world, id, size).contacts
+
+
+## Raw frozen sources only: one owned base projection serves both native layers.
+static func project_layers(source: Variant, world: Dictionary, id: String, size: Vector2) -> Dictionary:
+	var base: Dictionary = Chart.project(world, id, size)
+	return {"chart": base, "contacts": _project_contacts(source, world, id, size, base)}
+
+
+static func _project_contacts(source: Variant, world: Dictionary, id: String, size: Vector2, base: Dictionary) -> Dictionary:
 	if not _valid(source, world):
 		return _empty("source")
 	if world.rows.is_empty():
@@ -133,7 +145,6 @@ static func project(source: Variant, world: Dictionary, id: String, size: Vector
 	if not chosen.available:
 		return _empty(chosen.reason)
 	# Exactly the base chart's fit and transform. No independent contact fitting.
-	var base: Dictionary = Chart.project(world, id, size)
 	if not base.available:
 		return _empty("projection")
 	var contacts: Array = []

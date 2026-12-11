@@ -12,6 +12,7 @@ func _init() -> void:
 	_pixels()
 	_invalid()
 	_ownership()
+	_stabilization()
 	print("PASS stage83_navigation_route_chart_contacts checks=%d failures=%d" % [checks, failures])
 	quit(0 if failures == 0 else 1)
 
@@ -206,3 +207,106 @@ func _ownership() -> void:
 	public.hazards[0].name = "changed"
 	comparison.rows[0].points[0].position = Vector2.ZERO
 	_check(var_to_bytes(source) == frozen, "later input mutations cannot change cache")
+
+
+func _stage84_sync_contacts(row: Dictionary) -> void:
+	row.contacts = []
+	for step: Dictionary in row.steps:
+		for contact: Dictionary in step.contacts:
+			contact.reference_start_m = step.reference_start_m + contact.start_m
+			contact.reference_end_m = step.reference_start_m + contact.end_m
+			row.contacts.append(contact.duplicate(true))
+
+
+func _stabilization() -> void:
+	var public: Dictionary = _public([_reef(Vector2(0, -5), 2.0), _reef(Vector2(0, -15), 2.0)])
+	var routes: Array = [_route("r", [Vector2(0, -10), Vector2(0, -20)]), _route("last", [Vector2(0, -10), Vector2(0, -20)])]
+	var source: Dictionary = Contacts.compose(public, _comparison(public, routes))
+	var frozen: PackedByteArray = var_to_bytes(source)
+	for id: String in ["r", "last"]:
+		var frame: Dictionary = Contacts.project_layers(source, source.world, id, Vector2(464, 284))
+		_check(frame.chart.available and frame.contacts.available and frame.contacts.contacts.size() == 2, "stage84 legal same-shape distinct candidates")
+		for step: Dictionary in source.rows[0].steps:
+			_near(step.distance_m, 10.0, "stage84 independent two ten-meter steps")
+		for size: Vector2 in [Vector2(464, 284), Vector2(960, 360), Vector2(960, 480)]:
+			frame = Contacts.project_layers(source, source.world, id, size)
+			var scale: float = minf((size.x - 64.0) / 40.0, (size.y - 84.0) / 40.0)
+			_near(frame.chart.scale_px_per_m, scale, "stage84 independent shared north scale")
+			_near(frame.chart.ship.y, size.y * 0.5 + 10.0 * scale, "stage84 ship south of center")
+			_near(frame.chart.points[1].y, size.y * 0.5 - 10.0 * scale, "stage84 twenty meters north")
+			_near(frame.chart.reefs[0].radius_px, 2.0 * scale, "stage84 reef uses same meter scale")
+			for i: int in range(2):
+				var contact: Dictionary = frame.contacts.contacts[i]
+				_near(contact.from.x, size.x * 0.5, "stage84 north has no east displacement")
+				_near(contact.from.y, size.y * 0.5 + (7.0 - 10.0 * i) * scale, "stage84 independent north entry")
+				_near(contact.to.y, size.y * 0.5 + (3.0 - 10.0 * i) * scale, "stage84 independent north exit")
+				_near(contact.reference_start_m, 3.0 + 10.0 * i, "stage84 independent cumulative entry")
+				_check(contact.number == i + 1 and contact.hazard_index == i and contact.relation == "penetrating", "stage84 original identity and order")
+	for index: int in [0, 1]:
+		var broken: Dictionary = source.duplicate(true)
+		var row: Dictionary = broken.rows[index]
+		row.steps[0].distance_m = 9.0
+		row.steps[0].reference_end_m = 9.0
+		row.steps[1].distance_m = 11.0
+		row.steps[1].reference_start_m = 9.0
+		_stage84_sync_contacts(row)
+		_check(row.steps[1].reference_end_m == 20.0 and broken.world.rows[index].distance_m == 20.0 and row.contacts[1] == row.steps[1].contacts[0], "stage84 forged 9+11 preserves total20 and synchronized copies")
+		var frame: Dictionary = Contacts.project_layers(broken, source.world, "r", Vector2(464, 284))
+		_check(frame.chart.available and not frame.contacts.available and frame.contacts.reason == "source" and frame.contacts.contacts.is_empty(), "stage84 reject compensated lengths even in unselected last candidate")
+		_rejected(_frame(broken), "stage84 standalone also rejects compensated lengths")
+	for field: String in ["distance_m", "reference_start_m", "reference_end_m"]:
+		for value: Variant in [true, "10", null, NAN, INF, -1.0]:
+			var broken: Dictionary = source.duplicate(true)
+			broken.rows[1].steps[1][field] = value
+			var frame: Dictionary = Contacts.project_layers(broken, source.world, "r", Vector2(464, 284))
+			_check(frame.chart.available and frame.contacts.reason == "source" and frame.contacts.contacts.is_empty(), "stage84 strict final step numeric " + field)
+	for field: String in ["start_m", "end_m", "span_m", "reference_start_m", "reference_end_m", "clearance_m", "number", "hazard_index"]:
+		for value: Variant in [true, "1", NAN, INF]:
+			var broken: Dictionary = source.duplicate(true)
+			broken.rows[1].steps[1].contacts[0][field] = value
+			broken.rows[1].contacts[1][field] = value
+			_rejected(_frame(broken), "stage84 strict synchronized final contact " + field)
+	var mismatch: Dictionary = source.duplicate(true)
+	mismatch.rows[1].contacts[1].span_m = 3.0
+	_rejected(_frame(mismatch), "stage84 final flat copy mismatch")
+	mismatch = source.duplicate(true)
+	mismatch.rows[1].steps[1].number = 2.0
+	_rejected(_frame(mismatch), "stage84 ordinal remains strict int")
+	mismatch = source.duplicate(true)
+	mismatch.rows[0].steps[0].contacts.append(mismatch.rows[0].steps[0].contacts[0].duplicate(true))
+	_stage84_sync_contacts(mismatch.rows[0])
+	_rejected(_frame(mismatch), "stage84 duplicate hazard sorting rejected with matching flat list")
+	for field: String in ["time", "position", "rows", "reefs"]:
+		var world: Dictionary = source.world.duplicate(true)
+		match field:
+			"time": world.time += 1.0
+			"position": world.position = Vector2(1, 0)
+			"rows": world.rows[1].route_id = "different"
+			"reefs": world.reefs[1].radius = 3.0
+		var frame: Dictionary = Contacts.project_layers(source, world, "r", Vector2(464, 284))
+		_check(frame.chart.available and frame.contacts.reason == "source", "stage84 combined rejects cross-source " + field)
+	var zero: Dictionary = _source(public, [Vector2.ZERO, Vector2(0, -10), Vector2(0, -20)])
+	var zero_frame: Dictionary = Contacts.project_layers(zero, zero.world, "r", Vector2(464, 284))
+	_check(zero_frame.contacts.available and zero_frame.contacts.contacts[0].number == 2 and zero.rows[0].steps[0].distance_m == 0.0, "stage84 zero step keeps original ordinals")
+	var tiny: Dictionary = _source(_public([_reef(Vector2(0, -5), 1.0e-20)]), [Vector2(0, -10)])
+	var tiny_frame: Dictionary = Contacts.project_layers(tiny, tiny.world, "r", Vector2(464, 284))
+	var tiny_contact: Dictionary = tiny_frame.contacts.contacts[0]
+	_check(tiny_frame.contacts.available and tiny_contact.span_m == 2.0e-20 and tiny_contact.start_m == tiny_contact.end_m and tiny_contact.relation == "penetrating" and tiny_contact.point_symbol, "stage84 rounded coincident endpoints preserve positive original span")
+	_check(Contacts.project_layers({}, source.world, "gone", Vector2.ZERO).contacts.reason == "source", "stage84 source reason precedes identity and layout")
+	_check(Contacts.project_layers(source, source.world, "gone", Vector2.ZERO).contacts.reason == "identity", "stage84 identity reason precedes layout")
+	_check(Contacts.project_layers(source, source.world, "r", Vector2.ZERO).contacts.reason == "projection", "stage84 original contact projection reason")
+	var empty: Dictionary = Contacts.compose(public, _comparison(public, []))
+	_check(Contacts.project_layers(empty, empty.world, "gone", Vector2.ZERO).contacts.reason == "empty", "stage84 empty reason precedes identity")
+	var comparison: Dictionary = _comparison(public, routes)
+	comparison.rows[1].distance_available = false
+	comparison.rows[1].distance_m = null
+	var unavailable: Dictionary = Contacts.compose(public, comparison)
+	_check(Contacts.project_layers(unavailable, unavailable.world, "last", Vector2.ZERO).contacts.reason == "distance", "stage84 unavailable distance precedes layout")
+	var owned: Dictionary = Contacts.project_layers(source, source.world, "r", Vector2(464, 284))
+	_check(var_to_bytes(source) == frozen, "stage84 combined projection does not mutate sources")
+	owned.chart.markers[0].numbers.append(99)
+	owned.chart.lines[0].from = Vector2.ZERO
+	owned.contacts.contacts[0].name = "mutated"
+	_check(var_to_bytes(source) == frozen, "stage84 both output layers deeply own inputs")
+	var fresh: Dictionary = Contacts.project_layers(source, source.world, "r", Vector2(464, 284))
+	_check(fresh.chart.markers[0].numbers == [1] and fresh.contacts.contacts[0].name != "mutated", "stage84 no projection cache across calls")

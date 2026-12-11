@@ -186,6 +186,7 @@ func _campaign(damage: bool) -> void:
 		_key(app, key)
 	app.call("_advance_simulation", 2.0, {"throttle": 1.0})
 	_check(_baseline(app) == before, "pause freezes all simulation and observer actions")
+	await _stabilization(app)
 	if damage:
 		await _synthetic(app)
 		_check(_baseline(app) == before, "synthetic layouts do not change actual campaign")
@@ -370,3 +371,78 @@ func _guards(app: Node) -> void:
 		model.phase = phase
 		app.call("_present_expedition")
 		_press(app, "inspect_open")
+
+
+func _stabilization(app: Node) -> void:
+	var hud: Node = app.get("expedition_hud")
+	var before: PackedByteArray = _baseline(app)
+	var surface: Control = hud.get("_chart_view")
+	var world: Dictionary = surface.get("_source").duplicate(true)
+	var source: Dictionary = surface.get("_contact_source").duplicate(true)
+	var world_bytes: PackedByteArray = var_to_bytes(world)
+	var source_bytes: PackedByteArray = var_to_bytes(source)
+	var id: String = hud.get("_chart_id")
+	surface.configure(world, id, source)
+	world.rows[0].points[0].label = "incoming mutation"
+	source.rows.clear()
+	_check(var_to_bytes(surface.get("_source")) == world_bytes and var_to_bytes(surface.get("_contact_source")) == source_bytes, "stage84 native configure deeply owns both inputs")
+	var emitted: Array = []
+	var capture: Callable = func(payload: Dictionary) -> void: emitted.append(payload)
+	surface.projected.connect(capture)
+	surface.call("_reproject")
+	_check(emitted.size() == 1 and emitted[0] == surface.get("_payload"), "stage84 one original projected signal per reprojection")
+	var chart_bytes: PackedByteArray = var_to_bytes(surface.get("_payload"))
+	emitted[0].markers[0].numbers.append(99)
+	emitted[0].points.clear()
+	_check(var_to_bytes(surface.get("_payload")) == chart_bytes and var_to_bytes(surface.get("_contact_source")) == source_bytes, "stage84 projected signal deeply owns nested chart output")
+	surface.projected.disconnect(capture)
+	var public: Dictionary = {"position": Vector2.ZERO, "time": 12.0, "hazards": [{"name": "stage84 analytic", "position": Vector2(0, -5), "radius": 2.0}, {"name": "stage84 analytic", "position": Vector2(0, -15), "radius": 2.0}]}
+	var points: Array = [{"label": "ten", "position": Vector2(0, -10)}, {"label": "twenty", "position": Vector2(0, -20)}]
+	var comparison: Dictionary = Comparison.project(public, {"route_id": "r", "routes": [{"id": "r", "label": "r", "points": points}, {"id": "last", "label": "last", "points": points}]})
+	var good: Dictionary = Contacts.compose(public, comparison)
+	var broken: Dictionary = good.duplicate(true)
+	var row: Dictionary = broken.rows[1]
+	row.steps[0].distance_m = 9.0
+	row.steps[0].reference_end_m = 9.0
+	row.steps[1].distance_m = 11.0
+	row.steps[1].reference_start_m = 9.0
+	row.contacts = []
+	for step: Dictionary in row.steps:
+		for contact: Dictionary in step.contacts:
+			contact.reference_start_m = step.reference_start_m + contact.start_m
+			contact.reference_end_m = step.reference_start_m + contact.end_m
+			row.contacts.append(contact.duplicate(true))
+	surface.configure(good.world, "r", broken)
+	_check(surface.get("_payload").available and surface.get("_payload").points.size() == 2, "stage84 valid base survives forged unselected final candidate")
+	_check(not surface.get("_contacts_payload").available and surface.get("_contacts_payload").reason == "source" and surface.get("_contacts_payload").contacts.is_empty(), "stage84 native damaged contacts clear atomically")
+	_check(hud.get("_chart_contacts_text").text == surface.get("_contacts_payload").text, "stage84 unavailable details synchronized via original signal")
+	surface.configure(good.world, "r", good)
+	var scale: float = minf((surface.size.x - 64.0) / 40.0, (surface.size.y - 84.0) / 40.0)
+	var contact: Dictionary = surface.get("_contacts_payload").contacts[0]
+	_check(absf(contact.from.y - (surface.size.y * 0.5 + 7.0 * scale)) < 0.00002 and absf(contact.to.y - (surface.size.y * 0.5 + 3.0 * scale)) < 0.00002, "stage84 native independent scalar north endpoints")
+	contact.name = "output mutation"
+	_check(good.rows[0].contacts[0].name == "stage84 analytic", "stage84 native output deeply owns contact input")
+	surface.call("_reproject")
+	_check(surface.get("_contacts_payload").contacts[0].name == "stage84 analytic", "stage84 reprojection rebuilds output without cached mutation")
+	var last: int = hud.get("_chart_selector").item_count - 1
+	var sizes: Array[Vector2] = [Vector2(464, 284), Vector2(960, 360), Vector2(960, 480)]
+	for i: int in range(3):
+		_select(hud, last if i % 2 == 0 else 0)
+		surface.size = sizes[i]
+		surface.call("_reproject")
+		var layers: Dictionary = Contacts.project_layers(surface.get("_contact_source"), surface.get("_source"), hud.get("_chart_id"), surface.size)
+		_check(surface.get("_payload") == layers.chart and surface.get("_contacts_payload") == layers.contacts and layers.contacts.route_id == hud.get("_chart_id"), "stage84 consecutive resize and candidate switch use current frozen source")
+		_check(var_to_bytes(surface.get("_contact_source")) == source_bytes, "stage84 resize never changes owned full-candidate cache")
+	_check(_baseline(app) == before, "stage84 combined projections preserve full paid journey fingerprint")
+	hud.call("_inspection_resized")
+	hud.close()
+	_check(surface.get("_source").is_empty() and surface.get("_contact_source").is_empty() and surface.get("_payload").is_empty() and surface.get("_contacts_payload").is_empty() and surface.get("_route_id").is_empty(), "stage84 close synchronously clears both sources, identity and layers")
+	_closed(app, "stage84 before old deferred layout")
+	await _settle()
+	_closed(app, "stage84 after old deferred layout")
+	_check(hud.get("_chart_id").is_empty() and hud.get("_view").get("navigation_route_chart", {}).is_empty(), "stage84 stale layout cannot restore closed base or identity")
+	app.call("_present_expedition")
+	_press(app, "inspect_open")
+	await _settle()
+	_verify(app)
+	_check(_baseline(app) == before, "stage84 reopen after stale callback preserves full legacy/damage journey")

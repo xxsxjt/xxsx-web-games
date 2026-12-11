@@ -1,7 +1,6 @@
 extends Control
 ## Native draw surface; only projects an owned frozen HUD source on resize.
 signal projected(payload: Dictionary)
-const Chart = preload("res://src/navigation_route_chart.gd")
 const Contacts = preload("res://src/navigation_route_chart_contacts.gd")
 var _source: Dictionary = {}
 var _contact_source: Dictionary = {}
@@ -39,8 +38,9 @@ func _exit_tree() -> void:
 func _reproject() -> void:
 	if not is_inside_tree():
 		return
-	_payload = Chart.project(_source, _route_id, size)
-	_contacts_payload = Contacts.project(_contact_source, _source, _route_id, size)
+	var layers: Dictionary = Contacts.project_layers(_contact_source, _source, _route_id, size)
+	_payload = layers.chart
+	_contacts_payload = layers.contacts
 	projected.emit(_payload.duplicate(true))
 	queue_redraw()
 
