@@ -243,3 +243,13 @@
 - **定向实测。** 官方Godot4.3 headless／Dummy运行原runner选 `voyage_review`（21）、Stage58（新增452并执行其完整继承回放683）、Stage59（349）、Stage62（1175）及新增Stage63（176），共 **2856项／0失败／0诊断**。Stage58继承的683项包含于执行总数，不作为Stage63新增覆盖重复计数。Python `python3 -B -m unittest discover -s tools -p test_regression.py -v`：**7项通过**。精确Godot命令、覆盖范围、结果和编辑器导入边界见Stage63文档；最终runner证据 `/tmp/stormline-stage63-qa-20261211b/summary.json` 显示5个入口全通过、运行源码指纹一致、隔离profile无意外玩家文件。
 - **断言棘轮。** 继承下界 **98935**，Stage62独立新增1175、Stage63独立新增176，保守保留加新增下界 **100286（>=98935）**；不是完整套件实测总数。现有复盘回放与view行为仍由保留套件覆盖。
 - **验证边界。** 另一次Godot4.3 `--headless --editor --quit`导入进程退出码为0，但编辑器初始化时输出4条本机socket监听错误（`_sock == -1`、`ERR_CANT_CREATE`），没有GDScript解析诊断；不把它记作干净的全项目editor导入通过，也未隐藏错误。被选脚本在headless运行中解析、执行且零诊断。未执行全量回归、其他无关模拟／应用套件、GUI／真人、PCK／EXE／ZIP、网页及Git／远端同步读回；无工作区日志或临时证据，不访问父目录。
+
+
+## 阶段 64 / v0.2.31：航次复盘回放规则清理（定向验证完成，完整集成待执行）
+
+- **维护与兼容。** 在原事件字段、kind/evidence、标签、标量、时间和ID校验之后调用私有纯函数 `_replay_order_reason`，明确终局种类及碰撞／张力互斥对名称；KINDS及其原顺序仍决定展示序，KINDS／REPLAY_EVIDENCE／REPLAY_FIELDS值不变。时间倒退或前项终局优先chronology，同刻序／ID身份／相邻互斥对仍为same_tick，不扩大为整本账限制。payload使用REPLAY_SCHEMA且保持字节、字段顺序与空白；严格JSON、标量编解码、观察及远征令牌检查不改。公开API、原子拒绝、16／4保留、时间归一化、int／float ID、有符号零、指纹、三合同、v1含旧无损管远征、模拟／HUD／经济／Store均不变。
+- **改动清单。** 仅 `src/voyage_review.gd`、新增 `tests/stage64_voyage_review_replay_rules_test.gd`、`tools/regression.py`末尾追加一次、`project.godot`版本0.2.31、本计划追加及新增 `docs/stage-64-voyage-review-replay-rule-cleanup.md`。69个既有注册原序保留，现70个唯一且齐全；76个既有测试文件、原Python／JavaScript检查和历史stage文档逐字节保留，改动文本UTF-8 LF且无隐形水印。
+- **独立覆盖。** 新套件使用独立九kind字面列表及证据映射，不继承／调用生产规则；81个有序同刻对经raw Array／版本Dictionary／JSON String独立校验，并覆盖跨tick与非相邻互斥、终局优先、ID类型不等、畸形后项优先原因、完整无部分结果、输入不可变、交错重复调用与返回隔离。重构前固定的四个字面payload及独立SHA-256在重构前后均通过。原signed-zero／int64／时间边界／远征隔离覆盖保留。
+- **定向实测。** 官方Godot4.3 headless／Dummy原runner只选voyage_review（21）、Stage58（452＋继承683）、Stage59（349）、Stage62（1175）、Stage63（176）和Stage64（732），最终 **3588项／0失败／0诊断**；Python runner **7项通过**。首次新套件717项中6项fixture期望未归一化时间，出现12诊断行；修正期望并补3个有效样例后，未改生产代码的预验证 **732项／0失败／0诊断**，再执行重构和最终六入口。开发重复不累计新增。精确命令与初始写入工具／未注册参数失败见本阶段文档。
+- **指纹与棘轮。** 最终证据 `/tmp/stormline-stage64-c8afo8_c/final/summary.json`：6入口通过、106个运行源码指纹前后一致、隔离profile无意外玩家文件；显式引擎日志与证据均在/tmp。继承断言下界 **100286**，独立新增 **732**，保守保留加新增下界 **101018（>=100286）**；实际定向3588不是完整实测总数，不把Stage58继承或重复执行再计作新增。
+- **待验边界。** 完整集成须保留全部套件并实测至少100286项，本轮未运行，阶段完整验收仍待定。未做全项目editor导入、其他无关套件、GUI／真人、PCK／EXE／ZIP、网页构建、Git／发布／远端同步及读回；不访问父目录，无工作区.log／.tmp，未宣称发行或整体完工。

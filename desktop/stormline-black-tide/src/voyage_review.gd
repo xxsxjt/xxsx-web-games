@@ -213,13 +213,9 @@ static func replay(data: Variant) -> Dictionary:
 		if entry.evidence == "event_id" and event_id == null:
 			return _replay_result("invalid", "event_id")
 		var id_token := _replay_scalar(event_id)
-		if previous_time != null:
-			if time < previous_time or previous_kind >= KINDS.find("docked"):
-				return _replay_result("invalid", "chronology")
-			if time == previous_time:
-				if kind <= previous_kind or id_token != previous_id \
-						or (kind == 3 and previous_kind == 2) or (kind == 5 and previous_kind == 4):
-					return _replay_result("invalid", "same_tick")
+		var order_reason: String = _replay_order_reason(time, kind, id_token, previous_time, previous_kind, previous_id)
+		if not order_reason.is_empty():
+			return _replay_result("invalid", order_reason)
 		var event := {"kind": entry.kind, "time": time, "label": entry.label,
 			"evidence": entry.evidence, "event_id": event_id}
 		var fields := PackedStringArray()
@@ -230,7 +226,7 @@ static func replay(data: Variant) -> Dictionary:
 		previous_time = time
 		previous_kind = kind
 		previous_id = id_token
-	var payload := "{\"schema\":\"stormline-voyage-events/1\",\"events\":[" + ",".join(encoded) + "]}"
+	var payload := "{\"schema\":" + JSON.stringify(REPLAY_SCHEMA) + ",\"events\":[" + ",".join(encoded) + "]}"
 	var result := _replay_result("empty" if events.is_empty() else "verified", "")
 	result.events = events
 	result.payload = payload
@@ -238,6 +234,23 @@ static func replay(data: Variant) -> Dictionary:
 		result.fingerprint = payload.sha256_text()
 		result.text = "公开事件校验通过 · SHA-256 %s（仅保留节点）" % result.fingerprint.left(12)
 	return result
+
+
+static func _replay_order_reason(time: Variant, kind: int, id_token: String,
+		previous_time: Variant, previous_kind: int, previous_id: String) -> String:
+	if previous_time == null:
+		return ""
+	var previous_name: String = KINDS[previous_kind]
+	if time < previous_time or previous_name in ["docked", "failed"]:
+		return "chronology"
+	if time == previous_time:
+		var kind_name: String = KINDS[kind]
+		# KINDS defines presentation order; exclusions concern only this adjacent pair.
+		if kind <= previous_kind or id_token != previous_id \
+				or (previous_name == "tug_collision" and kind_name == "cargo_collision") \
+				or (previous_name == "overload" and kind_name == "rated"):
+			return "same_tick"
+	return ""
 
 
 static func _strict_replay_json(text: String) -> bool:
