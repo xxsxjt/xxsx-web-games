@@ -2,6 +2,9 @@ extends RefCounted
 ## One memory-only saved reference; separate from manual-observation lifetime.
 ## Composes the unchanged observer for one paid, initialized whole voyage.
 const Observer = preload("res://src/voyage_segments.gd")
+const CAPTURED := "captured"
+const UNAVAILABLE := "unavailable"
+const REJECTED := "rejected"
 const POLICY := "仅本次运行内存 · 已入账上航，非当前遥测；关闭／重读／新远征／快玩清空"
 var _whole = Observer.new()
 var _identity: Array = []
@@ -10,6 +13,9 @@ var _candidate: Dictionary = {}
 var _last: Dictionary = {}
 var _choice := "whole"
 var _visible := true
+# Independent validation evidence, never a substitute travel measurement.
+var _bound: Dictionary = {}
+var _measurement_lost := false
 
 
 func clear() -> void:
@@ -24,6 +30,8 @@ func stop() -> void:
 	_identity = []
 	_name = ""
 	_candidate = {}
+	_bound = {}
+	_measurement_lost = false
 
 
 func begin(public: Dictionary, name: String) -> bool:
@@ -32,12 +40,43 @@ func begin(public: Dictionary, name: String) -> bool:
 		return false
 	_identity = [public.expedition_token, public.contract_id, public.offer_id]
 	_name = name
+	_bound = {"start_time": float(public.time), "time": float(public.time), "position": public.position}
 	return true
 
 
 func observe(public: Dictionary) -> void:
 	if not _identity.is_empty() and _candidate.is_empty():
+		var measuring: bool = not _whole.get("_active").is_empty()
 		_whole.observe(public)
+		# Only an earlier observer discard qualifies. capture() never sets this flag,
+		# and a terminal's own invalidation must remain a hard rejection.
+		if measuring and _whole.get("_active").is_empty() and _whole.view().records.is_empty() and public.get("phase") not in ["success", "failed"]:
+			_measurement_lost = true
+		# A preobserved terminal cannot replace the evidence used to validate its
+		# own final displacement when the whole measurement was already lost.
+		if public.get("phase") not in ["success", "failed"] and [public.get("expedition_token"), public.get("contract_id"), public.get("offer_id")] == _identity and _number(public.get("time")) and float(public.time) > float(_bound.time):
+			_bound.time = float(public.time)
+			if public.get("position") is Vector2 and Vector2(public.position).is_finite():
+				_bound.position = public.position
+
+
+## State validates the authoritative settlement before main calls this method.
+## Retain capture's bool API (including overrides) and its non-mutating rejection.
+func prepare(public: Dictionary, records: Array, expected: int) -> String:
+	if _identity.is_empty() or _bound.is_empty() or not _candidate.is_empty() or expected < 0 or expected >= 1000000:
+		return REJECTED
+	if [public.get("expedition_token"), public.get("contract_id"), public.get("offer_id")] != _identity or public.get("phase") not in ["success", "failed"] or not _whole._valid(public):
+		return REJECTED
+	if float(public.time) < float(_bound.time) or float(public.time) < float(_bound.start_time):
+		return REJECTED
+	if float(public.time) > float(_bound.time):
+		var displacement: Vector2 = Vector2(public.position) - Vector2(_bound.position)
+		var distance: float = displacement.length()
+		if not displacement.is_finite() or not is_finite(distance) or distance < 0.0:
+			return REJECTED
+	if capture(public, records, expected):
+		return CAPTURED
+	return UNAVAILABLE if _measurement_lost and _candidate.is_empty() else REJECTED
 
 
 func capture(public: Dictionary, records: Array, expected: int) -> bool:

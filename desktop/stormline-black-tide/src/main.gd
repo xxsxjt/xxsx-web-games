@@ -715,12 +715,16 @@ func _close_deployment(action: String, snapshot: Dictionary, quit_after: bool = 
 
 
 func _retry_pending() -> bool:
+	if _pending.is_empty() or not _pending.has("change") or _expedition_conflict:
+		return false
 	# Keep the supplied terminal immutable across a rejected capture. Once captured,
-	# Store retries reuse that exact candidate and never observe or capture again.
+	# or unavailable, Store retries reuse the exact change and reference decision.
 	if _pending.has("capture"):
-		if not voyage_reference.capture(_pending.capture, segments.view().records, int(_pending.expected)):
+		var disposition: String = voyage_reference.prepare(_pending.capture, segments.view().records, int(_pending.expected))
+		if disposition == Reference.REJECTED:
 			_feedback("尚未入账；航次身份或状态未通过校验。", true)
 			return false
+		_pending["reference_disposition"] = disposition
 		_pending.erase("capture")
 	var change: Dictionary = _pending.change
 	if not _save_expedition(change.state, int(_pending.expected), String(change.message)):
@@ -729,7 +733,11 @@ func _retry_pending() -> bool:
 	var action := String(_pending.action)
 	var quit_after := bool(_pending.quit_after)
 	if action == "settle":
-		voyage_reference.promote(expedition_state, int(_pending.expected))
+		if _pending.reference_disposition == Reference.CAPTURED:
+			voyage_reference.promote(expedition_state, int(_pending.expected))
+		else:
+			voyage_reference.stop()
+			_feedback(String(change.message) + " 本航结果已入账；遥测中断，未生成上航参考；此前参考（如有）已保留。")
 	_pending = {}
 	if action == "abandon":
 		_enter_dock()
