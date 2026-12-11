@@ -4,6 +4,7 @@ extends Node3D
 ## The simulation owns all gameplay state; this node only consumes configure/present.
 
 const Catalog = preload("res://src/expedition_catalog.gd")
+const Radar = preload("res://src/radar.gd")
 const MAP_LIMIT := 140.0
 const SEA_SIZE := 440.0
 const CABLE_LINKS := 14
@@ -757,10 +758,10 @@ func _update_world(view: Dictionary, delta: float, snap_camera: bool) -> void:
 	_target_marker.visible = target_visible and not tow_attached and phase == "approach"
 	_target_label.text = "SONAR LOCK   /   RECOVERY CAPSULE" if scanned else "VISUAL CONTACT   /   RECOVERY CAPSULE"
 	if not _station_markers.is_empty():
-		var survey: Dictionary = view.get("tide_survey", {})
+		var survey: Dictionary = Radar.survey_view(view).survey
 		var active := int(survey.get("completed", -1))
 		for index in _station_markers.size():
-			_station_markers[index].visible = phase == "approach" and index == active
+			_station_markers[index].visible = screen in ["running", "paused"] and phase == "approach" and index == active
 	_update_wakes(position_2d, velocity, cargo_position, cargo_velocity, tow_attached, storm)
 	_update_towline(position_2d, cargo_position, cargo_velocity, heading, tow_attached, tension, overload_risk, storm, phase)
 	_update_sea_and_lights(storm, wind, hull, phase, screen)

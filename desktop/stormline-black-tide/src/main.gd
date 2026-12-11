@@ -171,6 +171,10 @@ func _publish(delta: float, snap_camera: bool = false) -> void:
 	view["screen"] = screen
 	view["muted"] = muted
 	view["record_status"] = _record_status
+	# Survey marks belong only to a live voyage, including its frozen pause.
+	if screen not in ["running", "paused"] or view.get("phase") in ["success", "failed"] \
+			or (mode == "expedition" and expedition_state.get("status") != "active"):
+		view.erase("tide_survey")
 	if is_instance_valid(world):
 		world.present(view, delta, snap_camera)
 	if is_instance_valid(hud):

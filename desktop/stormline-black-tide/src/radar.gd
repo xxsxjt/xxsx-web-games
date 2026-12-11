@@ -21,8 +21,42 @@ func _ready() -> void:
 	clip_contents = true
 
 func set_snapshot(value: Dictionary) -> void:
-	_snapshot = value
+	_snapshot = value.duplicate(true)
 	queue_redraw()
+
+
+## Optional survey data is all-or-unavailable; never invent geometry or progress.
+## Keep accepted values/order unchanged and isolate nested caller-owned data.
+static func survey_view(value: Dictionary) -> Dictionary:
+	if not value.has("tide_survey"):
+		return {"status": "absent", "survey": {}, "text": "测绘 · 无快照"}
+	var unavailable := {"status": "incomplete", "survey": {}, "text": "测绘 · 数据不完整"}
+	var raw: Variant = value.get("tide_survey")
+	if not raw is Dictionary:
+		return unavailable
+	if not raw.get("stations") is Array or raw.get("stations").is_empty():
+		return unavailable
+	for key: String in ["radius", "completed", "progress"]:
+		if not _survey_number(raw.get(key)):
+			return unavailable
+	var radius: float = float(raw.radius)
+	var complete: float = float(raw.completed)
+	var progress: float = float(raw.progress)
+	if radius <= 0.0 or complete < 0.0 or complete > raw.stations.size() or complete != floorf(complete) or progress < 0.0 or progress > 1.0:
+		return unavailable
+	if raw.has("speed_limit") and (not _survey_number(raw.speed_limit) or float(raw.speed_limit) <= 0.0):
+		return unavailable
+	for station: Variant in raw.stations:
+		if not station is Vector2:
+			return unavailable
+		var point: Vector2 = station
+		if not point.is_finite() or not is_finite(point.length()) or not is_finite(ceilf((point.length() + radius + 8.0) / 25.0) * 25.0):
+			return unavailable
+	return {"status": "valid", "survey": raw.duplicate(true), "text": "测绘 · 可用"}
+
+
+static func _survey_number(value: Variant) -> bool:
+	return (value is int or value is float) and is_finite(float(value))
 
 
 ## Pure presentation helpers: no model, clock, scene or input-dictionary writes.
@@ -33,7 +67,7 @@ static func chart_geometry(value: Dictionary, dimensions: Vector2, minimum_exten
 	var beacon: Vector2 = value.get("beacon", harbor)
 	var harbor_radius := maxf(0.0, float(value.get("harbor_radius", 0.0)))
 	var hazards: Array = value.get("hazards", [])
-	var survey: Dictionary = value.get("tide_survey", {})
+	var survey: Dictionary = survey_view(value).survey
 	# Stable north-up chart: only public chart features contribute to its extent.
 	var origin := harbor.lerp(beacon, 0.42)
 	var extent := maxf(maxf(minimum_extent, 25.0), origin.distance_to(harbor) + harbor_radius + 8.0)
@@ -87,7 +121,7 @@ static func project_snapshot(value: Dictionary, dimensions: Vector2, minimum_ext
 		navigation = project_contact(chart, nav.point, value.get("position", chart.origin))
 		if navigation.clipped:
 			rows.append(_edge_caption("航点", navigation, "船距"))
-	return {"chart": chart, "tug": tug, "cargo": cargo, "navigation": navigation, "solid_towline": solid_towline, "edge_readouts": rows}
+	return {"chart": chart, "tug": tug, "cargo": cargo, "navigation": navigation, "solid_towline": solid_towline, "edge_readouts": rows, "survey": survey_view(value)}
 
 
 static func _edge_caption(role: String, contact: Dictionary, reference: String) -> String:
@@ -112,7 +146,7 @@ func _draw() -> void:
 	var beacon: Vector2 = _snapshot.get("beacon", harbor)
 	var harbor_radius := maxf(0.0, float(_snapshot.get("harbor_radius", 0.0)))
 	var hazards: Array = _snapshot.get("hazards", [])
-	var survey: Dictionary = _snapshot.get("tide_survey", {})
+	var survey: Dictionary = view.survey.survey
 	_draw_grid(center, radius, scale)
 
 	for raw in hazards:
@@ -177,6 +211,16 @@ func _draw() -> void:
 		draw_colored_polygon(ship, TUG)
 	_draw_wind(_snapshot.get("wind", Vector2.ZERO))
 	_draw_edge_readouts(view.edge_readouts, center)
+	_draw_survey_status(view.survey)
+
+
+func _draw_survey_status(view: Dictionary) -> void:
+	var at := Vector2(10.0, size.y - 31.0)
+	var font := get_theme_default_font()
+	var caption: String = view.text
+	var width := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	draw_rect(Rect2(at + Vector2(-3.0, -13.0), Vector2(width + 6.0, 17.0)), Color(0.035, 0.09, 0.14, 0.96))
+	draw_string(font, at, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, SURVEY if view.status == "valid" else INK)
 
 
 func _draw_tide_stations(survey: Dictionary, center: Vector2, origin: Vector2, scale: float) -> void:

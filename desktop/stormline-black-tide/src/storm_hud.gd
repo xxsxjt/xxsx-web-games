@@ -175,6 +175,8 @@ func present(view: Dictionary) -> void:
 	if not is_node_ready():
 		return
 	var screen := String(view.get("screen", "briefing"))
+	if screen not in ["running", "paused"] or view.get("phase") in ["success", "failed"]:
+		_radar.set_snapshot({})
 	_navigation_clearance.visible = bool(view.get("expedition_ui", false)) and screen in ["running", "paused"] and view.has("navigation_clearance")
 	var clearance: Dictionary = _dictionary(view.get("navigation_clearance", {}))
 	_navigation_clearance.text = String(clearance.get("text", "航点直连几何 · 公开几何不可用")) if _navigation_clearance.visible else ""
@@ -182,6 +184,8 @@ func present(view: Dictionary) -> void:
 		_navigation_motion.text = ""
 		_navigation_motion.hide()
 	if bool(view.get("expedition_ui", false)) and screen != "running":
+		if screen == "paused" and view.get("phase") not in ["success", "failed"]:
+			_present_live(view, _dictionary(_contracts.get(String(view.get("contract_id", _contract_id)), {})))
 		_show_screen("expedition")
 		_curtain.hide()
 		return
@@ -416,7 +420,7 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 	var phase := String(view.get("phase", "approach"))
 	var scanned := bool(view.get("scanned", false))
 	var towing := bool(view.get("tow_attached", false))
-	var survey := _dictionary(view.get("tide_survey", {}))
+	var survey: Dictionary = Radar.survey_view(view).survey
 	var sampling: bool = not survey.is_empty() and int(survey.completed) < survey.stations.size()
 	var elapsed := maxf(0.0, float(view.get("time", 0.0)))
 	var deadline := float(view.get("deadline", contract.get("deadline", 0.0)))
@@ -509,8 +513,8 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 	if view.has("beacon") or contract.has("beacon"):
 		radar_view["beacon"] = view.get("beacon", contract.get("beacon"))
 	radar_view["hazards"] = view.get("hazards", contract.get("hazards", []))
-	if not survey.is_empty() and not towing:
-		radar_view["tide_survey"] = survey
+	if view.has("tide_survey") and not towing and phase not in ["success", "failed"]:
+		radar_view["tide_survey"] = view.get("tide_survey")
 	if cross_current:
 		var current_index := 0
 		var current_landmarks: Array[Dictionary] = []
@@ -697,8 +701,12 @@ func _interaction_guidance(view: Dictionary, contract: Dictionary) -> String:
 	# Outfitting changes scan progress and rated force, not the shared scan,
 	# attach or docking gates. Use the same constants as both modes in StormSim.
 	if phase == "approach":
-		var survey: Dictionary = view.get("tide_survey", {})
+		var survey: Dictionary = Radar.survey_view(view).survey
+		if view.has("tide_survey") and survey.is_empty():
+			return "测绘数据不完整 · 取样信息不可用"
 		if not survey.is_empty() and int(survey.completed) < survey.stations.size():
+			if not survey.has("speed_limit"):
+				return "测站取样条件不可用"
 			var position: Vector2 = view.get("position", Vector2.ZERO)
 			var distance := position.distance_to(survey.stations[int(survey.completed)])
 			var radius := float(survey.radius)
