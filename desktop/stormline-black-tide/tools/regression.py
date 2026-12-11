@@ -51,6 +51,7 @@ SCRIPT_SUITES = (
     "stage66_reference_measurement_availability",
     "stage66_expedition_settlement_without_reference_app",
     "stage67_expedition_success_terminal_integrity",
+    "stage68_expedition_snapshot_payload_guards",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 

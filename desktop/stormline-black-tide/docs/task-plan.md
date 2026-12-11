@@ -279,3 +279,11 @@
 - **兼容与改动。** 仅src/expedition_state.gd、新增tests/stage67_expedition_success_terminal_integrity_test.gd、tools/regression.py末尾一次注册、project.godot版本0.2.34、本计划追加及docs/stage-67-expedition-success-terminal-integrity.md。三合同、模拟器、Catalog／Damage／main／Store、公开API／返回形状及v1持久字段不变；成功原奖励／六部署推进、失败救援扣损／不发奖语义保留。74原注册顺序不变，现75路径唯一齐全；81个既有测试与原文档逐字节保留，原计划为精确前缀，无删改／弱化／跳过／重排断言；改动文本UTF-8 LF无隐形水印。
 - **定向实测。** 官方Godot4.3 headless／Dummy原runner仅选原expedition_state（379）和新Stage67（1215），一次共1594项／0失败／0诊断，两入口退出0；Python runner 7测试通过。新套件独立使用生产严格边界及相邻binary64值，覆盖旧／损管档、首次／末次部署、成功／失败对照、无reason拒绝、整档／经济／合同／路径／历史原子不变、返回隔离、重复拒绝及完整六部署含chart合法旅程。纯规则输入不冒称自然驾驶；main先State校验后Store的流程仅静态检查，不宣称应用实测。精确命令与结果见Stage67文档，证据/tmp/stormline-stage67-83agnjq3/qa/summary.json；源码指纹前后一致，隔离profile无意外玩家档案。
 - **棘轮与边界。** 保留指挥方107825下界，独立新套件1215项，推导保留加新增下界109040；不是全量实测总数，379旧项不重复算新增。遵守最多两个Godot脚本入口，不跑完整回归；全量至少107825项及零失败集成仍待执行。未独立editor／应用或Sim入口／GUI／真人／PCK／EXE／ZIP／网页／Git／同步读回，不访问父目录，显式日志／profile／保存与范围核验证据均在/tmp，无工作区.log／.tmp；不宣称整体完工或发行。
+
+
+## 阶段 68 / v0.2.35：远征快照载荷守卫合并（定向验证完成，完整集成待执行）
+
+- **行为。** abandon／settle 仅把原有精确外层键、活动token和快照验证表达式抽入显式类型私有helper，保留键→token→snapshot短路顺序和逐分支原消息。recover_interrupted仍独立拒绝非空payload。Stage67终局失败条件／阈值、快照额外公开字段、成功制图完成约束、损管扩展校验、资源／奖惩／路径／工单及v1均不变；无玩法／公开API／存档字段。
+- **改动与覆盖。** 仅src/expedition_state.gd、新增独立tests/stage68_expedition_snapshot_payload_guards_test.gd、tools/regression.py末尾注册一次、project.godot版本0.2.35、本计划追加及docs/stage-68-expedition-snapshot-guard-consolidation.md。75个原suite顺序保留且Stage68唯一新增，现76项注册路径齐全；全部82个原测试文件SHA256一致。新入口经普通State动作构造旧／损管档及chart合同，覆盖外层精确键、token、新增/缺失字段、所有快照必填字段、身份／phase／数值／boolean／非有限／扫描／拖缆／reason／损管／制图约束，放弃与成功dock相邻数、额外公开snapshot字段、成功／失败／abandon／中断控制、拒绝完整字节原子性／重复拒绝／返回深隔离和旧中断非空拒绝；Stage67矩阵由原套件保留。
+- **定向验证。** 原runner经官方Godot4.3 headless／Dummy运行Stage67 1215项与Stage68独立6184项，各成功入口零失败／零诊断，执行共 **7399项**；Python runner单测 **7项通过**。一次初始Stage68执行捕获测试fixture身份类型比较的引擎诊断；仅收窄身份测试输入并加入守卫短路用例，修正后的独立Stage68重跑通过，初次运行不重复计数。最终runner证据 `/tmp/stormline-stage68-q3xlo0fp/qa/summary.json` 与 `/tmp/stormline-stage68-q3xlo0fp/corrected/summary.json` 均源码指纹不变、隔离profile无意外玩家档案；完整命令见阶段文档。
+- **棘轮与边界。** 沿用继承下限 **109040**，这是全量集成必须实测的门槛，不是本轮的实测全量总数；7399是定向入口实测数，不将继承值与定向数拼接申报。短会话最多两个Godot入口已用，完整注册套件全量断言数与零失败验收仍待集成。未做GUI／真人／导出／EXE／ZIP／网页／Git／远端同步或发布，阶段不代表整体完成。

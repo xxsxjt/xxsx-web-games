@@ -165,7 +165,7 @@ static func act(state: Dictionary, action: String, payload: Dictionary = {}) -> 
 				if not payload.is_empty():
 					return _result(false, state, "中断恢复不接受额外数据。")
 			else:
-				if not _keys(payload, ["token", "snapshot"]) or payload.token != s.active.token or not _snapshot_valid(s, payload.snapshot, false):
+				if not _snapshot_payload_valid(s, payload, false):
 					return _result(false, state, "拒绝放弃：需当前部署令牌及真实非终态快照。")
 				return_hull = float(payload.snapshot.hull)
 				return_battery = float(payload.snapshot.battery)
@@ -184,7 +184,7 @@ static func act(state: Dictionary, action: String, payload: Dictionary = {}) -> 
 			if s.has("damage_control"):
 				message += " 保留实际破口与剩余封堵包，港内排水不等于结构修复。" if action == "abandon" else " 中断救援破口另 +0.35，预装封堵包全部损失；不恢复临时封堵或途中帧。"
 		else:
-			if not _keys(payload, ["token", "snapshot"]) or payload.token != s.active.token or not _snapshot_valid(s, payload.snapshot):
+			if not _snapshot_payload_valid(s, payload, true):
 				return _result(false, state, "拒绝结算：令牌、任务身份、终态或快照字段不合法。")
 			var snap: Dictionary = payload.snapshot
 			var offer: Dictionary = _offer(s, event_offer)
@@ -340,6 +340,10 @@ static func preview_work_order(state: Dictionary, steps: Array) -> Dictionary:
 		projected = change.state
 	return _result(true, projected, "整备工单已保存：%d 项，资金 %+d、材料 %+d、压力 %+d。" % [steps.size(),
 		int(projected.credits) - int(state.credits), int(projected.parts) - int(state.parts), int(projected.pressure) - int(state.pressure)])
+
+
+static func _snapshot_payload_valid(s: Dictionary, payload: Dictionary, terminal: bool) -> bool:
+	return _keys(payload, ["token", "snapshot"]) and payload.token == s.active.token and _snapshot_valid(s, payload.snapshot, terminal)
 
 
 static func _snapshot_valid(s: Dictionary, data: Variant, terminal: bool = true) -> bool:
