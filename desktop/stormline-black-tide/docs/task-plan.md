@@ -416,3 +416,11 @@
 - **非法缓存边界。** 逐步复用Clearance.route_length精确核对distance_m，累计字段严格有限数值。原步骤号、原hazard_index、排序、全候选绑定和逐步／平铺副本一致性保留；实际10+10米被改为9+11且累计与副本同步、总距仍20米也整份拒绝，包括未选末候选／末步骤。极小正span端点舍入重合仍保留穿入，不要求span等于两端差，不改几何策略／容差／schema。
 - **真实focused。** 两个原Stage83入口增测后同次333＋1353＝1686项，零失败／零引擎诊断；Python工具12测试通过。官方4.3、headless／Dummy、显式日志及隔离profile，summary passed=true、sources_unchanged=true、无意外玩家档。独立标量端点／北向比例、篡改／类型／NaN／INF／绑定／所有权；原真实付费旧／损管旅程中追加连续resize／换候选、关闭和旧回调清理，完整只读指纹保留。先前170／1285验证不计入最终数。
 - **保留与待验。** 仅八个允许文件，两个入口各原14／16函数正文、原断言／容差／顺序／计数不变，其余测试、runner及历史文档哈希保留，计划只追加；文本UTF-8 LF无隐形水印。无新增玩法／控件／动作／持久字段，不改经济、Sim／State／Store、导航／暂停或v1兼容。临时证据读回后清理。短会话禁止全量，未跑额外旧图示入口／独立editor／完整回归／PCK；已提供Stage83发布基线192872与本轮focused分开，完整仍须单次>=192872及任何更高已验基线且零失败／诊断。不宣称完整阶段验收、真人桌面渲染或同步；无Git／父目录／远端读回／GUI／EXE／ZIP／网页／发布。详见 docs/stage-84-paused-route-chart-projection-stabilization.md。
+
+
+## 阶段 85 / v0.2.51：暂停航线图示逐礁接触定位
+
+- **feature。** 原唯一候选／原生图示卡片追加上一接触、下一接触、清除定位及普通 wrapping 详情；保留原 contacts.text 全部逐礁读数和唯一页面 ScrollContainer。按原步骤／contact 顺序，以 route_id、原 number、hazard_index 定位，不循环／不替代；原 span、段内／累计范围、净距及端点截取直接保留。当前投影端点角括号及对应礁圈四向短线补充形状区分，原符号可见，不复制几何或改变图幅／比例。
+- **绑定与清理。** HUD／Control 私有内存绑定完整冻结 world／contact source／route_id；同内容重建与 resize 保身份，零尺寸布局仅在 Stage84 完整验证后转移身份，不留旧像素。换候选／任意绑定变化／坏末候选或非法源即清除，基础图独立降级。恢复／关闭／终局／资格／部署／pending／conflict／confirmation／返坞／重读／重开／三快玩／节点移除及旧 deferred 均覆盖。按钮仅消费已验证层，原 projected 每次重投影一次；无额外采样／导航／持久字段或经济写入。
+- **最终 focused 实测。** 两个新独立 SceneTree，官方4.3 headless／Dummy，经原 runner 显式 .txt 日志及 tools/runtime 隔离 profile：纯规则112、真实应用1009，共1121项／零失败／零引擎诊断，两个退出0；Python runner自测7项通过。每条真实旧／损管付费路径8候选／3接触，原生pressed、完整Sim／State／Store／导航／观察器／主备档／成绩sidecar指纹及少量合法恢复步骤的独立Sim比较通过；四尺寸／长短Unicode多行／重叠／异常终局明确synthetic，无真人渲染验收。summary passed=true、sources_unchanged=true、无意外玩家档；中间重跑不重复累计。
+- **保留及待验。** 109个原测试及96个历史docs逐文件哈希不变，计划原127703字节仅追加，runner原序／逻辑字节保持，仅末尾各注册新入口一次，102脚本唯一且文件齐全。指纹、实现与实测见 docs/stage-85-paused-route-chart-contact-focus.md；UTF-8 LF无隐形水印，临时证据读回后清理。未跑完整默认回归／总数未复测；正式仍须单次>=193103及任何更高已验证基线、零失败／诊断，不拼接历史或focused数。不称阶段完整验收；未Git／父目录／远端同步／GUI／真人／独立editor／PCK／EXE／ZIP／网页／发布。

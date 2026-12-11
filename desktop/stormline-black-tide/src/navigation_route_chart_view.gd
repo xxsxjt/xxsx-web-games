@@ -1,6 +1,10 @@
 extends Control
 ## Native draw surface; only projects an owned frozen HUD source on resize.
 signal projected(payload: Dictionary)
+signal focus_changed(payload: Dictionary)
+const Focus = preload("res://src/navigation_route_contact_focus.gd")
+var _focus: RefCounted = Focus.new()
+var _focus_payload: Dictionary = {}
 const Contacts = preload("res://src/navigation_route_chart_contacts.gd")
 var _source: Dictionary = {}
 var _contact_source: Dictionary = {}
@@ -19,6 +23,7 @@ func configure(source: Dictionary, id: String, contacts: Dictionary = {}) -> voi
 	_source = source.duplicate(true)
 	_contact_source = contacts.duplicate(true)
 	_route_id = id
+	_focus.bind(_source, id, _contact_source)
 	_reproject()
 
 
@@ -28,6 +33,9 @@ func clear() -> void:
 	_contacts_payload.clear()
 	_route_id = ""
 	_payload.clear()
+	_focus.clear()
+	_focus_payload.clear()
+	focus_changed.emit({})
 	queue_redraw()
 
 
@@ -38,9 +46,11 @@ func _exit_tree() -> void:
 func _reproject() -> void:
 	if not is_inside_tree():
 		return
+	_focus.bind(_source, _route_id, _contact_source)
 	var layers: Dictionary = Contacts.project_layers(_contact_source, _source, _route_id, size)
 	_payload = layers.chart
 	_contacts_payload = layers.contacts
+	_refresh_focus()
 	projected.emit(_payload.duplicate(true))
 	queue_redraw()
 
@@ -68,6 +78,7 @@ func _draw() -> void:
 		draw_string(font, marker.pixel + Vector2(6, 15), "/".join(numbers), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, teal)
 	draw_circle(_payload.ship, 4.0, Color.WHITE)
 	draw_string(font, _payload.ship + Vector2(-13, -7), "S", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+	_draw_contact_focus()
 	_draw_contacts()
 	var north: Vector2 = Vector2(size.x - 24.0, 16.0)
 	draw_line(north + Vector2(0, 20), north, Color.WHITE, 1.5)
@@ -103,3 +114,45 @@ func _background() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.015, 0.035, 0.060)
 	return box
+
+
+func contact_focus_state() -> Dictionary:
+	return _focus.state()
+
+
+func restore_contact_focus(saved: Dictionary) -> void:
+	_focus.restore(saved, _contacts_payload)
+	_refresh_focus()
+
+
+func move_contact_focus(direction: int) -> void:
+	_focus.move(direction, _contacts_payload)
+	_refresh_focus()
+
+
+func clear_contact_focus() -> void:
+	_focus.select({}, _contacts_payload)
+	_refresh_focus()
+
+
+func _refresh_focus() -> void:
+	_focus_payload = _focus.project(_contacts_payload, _payload)
+	focus_changed.emit(_focus_payload.duplicate(true))
+	queue_redraw()
+
+
+func _draw_contact_focus() -> void:
+	var marker: Dictionary = _focus_payload.get("marker", {})
+	if marker.is_empty():
+		return
+	var ink: Color = Color.WHITE
+	# Open corners stay outside all original diamond/dot/clipping-box centers.
+	for endpoint: Vector2 in [marker.contact.from, marker.contact.to]:
+		for axis: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			var corner: Vector2 = endpoint + axis * 10.0
+			draw_line(corner, corner - Vector2(axis.x * 4.0, 0), ink, 1.5, true)
+			draw_line(corner, corner - Vector2(0, axis.y * 4.0), ink, 1.5, true)
+	var reef: Dictionary = marker.reef
+	for axis: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		draw_line(reef.pixel + axis * (reef.radius_px + 6.0), reef.pixel + axis * (reef.radius_px + 12.0), ink, 2.0, true)
+	draw_string(ThemeDB.fallback_font, reef.pixel + Vector2(6, 18), "定位 R%d" % reef.hazard_index, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)

@@ -43,6 +43,8 @@ var _chart_popup: PopupMenu
 var _chart_selector: OptionButton
 var _chart_legend: Label
 var _chart_contacts_text: Label
+var _chart_focus_text: Label
+var _chart_focus_state: Dictionary = {}
 var _view: Dictionary = {}
 var _buttons: Dictionary = {}
 var _focus_first := ""
@@ -533,6 +535,10 @@ func _toggle_inspection() -> void:
 	if not visible or not _can_inspect(_view):
 		return
 	_inspection_open = not _inspection_open
+	if not _inspection_open:
+		if is_instance_valid(_chart_view):
+			_chart_view.clear()
+		_chart_focus_state.clear()
 	_rebuild(false)
 
 
@@ -580,11 +586,14 @@ func _invalidate_chart_view() -> void:
 		_chart_popup.queue_free()
 	_chart_popup = null
 	if is_instance_valid(_chart_view):
+		_chart_focus_state = _chart_view.contact_focus_state() if _inspection_open and _can_inspect(_view) else {}
+		_chart_view.focus_changed.disconnect(_chart_focus_changed)
 		_chart_view.clear()
 	_chart_view = null
 	_chart_selector = null
 	_chart_legend = null
 	_chart_contacts_text = null
+	_chart_focus_text = null
 
 
 func _clear_chart() -> void:
@@ -594,6 +603,7 @@ func _clear_chart() -> void:
 	_chart_id = ""
 	_chart_initialized = false
 	_chart_context = null
+	_chart_focus_state.clear()
 
 
 func _exit_tree() -> void:
@@ -647,8 +657,18 @@ func _build_route_chart(body: VBoxContainer) -> void:
 	panel.add_child(_chart_view)
 	_chart_contacts_text = _label(panel, "", 17)
 	_chart_contacts_text.name = "RouteChartContactsText"
+	var focus_actions := _row(panel, 8)
+	_button(focus_actions, "上一接触", "route_contact_previous", false, _move_chart_contact.bind(-1))
+	_button(focus_actions, "下一接触", "route_contact_next", false, _move_chart_contact.bind(1))
+	_button(focus_actions, "清除定位", "route_contact_clear", false, _clear_chart_contact)
+	_chart_focus_text = _label(panel, "", 17)
+	_chart_focus_text.name = "RouteChartContactFocusText"
+	_chart_view.focus_changed.connect(_chart_focus_changed)
 	_chart_view.projected.connect(_chart_projected)
+	var saved_focus: Dictionary = _chart_focus_state.duplicate(true)
 	_chart_view.configure(source, _chart_id, _view.get("navigation_route_chart_contacts", {}))
+	_chart_view.restore_contact_focus(saved_focus)
+	_chart_focus_state.clear()
 
 
 func _chart_selected(index: int) -> void:
@@ -1068,3 +1088,23 @@ func _button(parent: Control, text: String, id: String, primary: bool, callback:
 func _time(seconds: float) -> String:
 	var tenths := roundi(maxf(0, seconds) * 10.0)
 	return "%02d:%02d.%d" % [floori(tenths / 600.0), floori((tenths % 600) / 10.0), tenths % 10]
+
+
+func _move_chart_contact(direction: int) -> void:
+	if visible and _inspection_open and _can_inspect(_view) and is_instance_valid(_chart_view):
+		_chart_view.move_contact_focus(direction)
+
+
+func _clear_chart_contact() -> void:
+	if visible and _inspection_open and _can_inspect(_view) and is_instance_valid(_chart_view):
+		_chart_view.clear_contact_focus()
+
+
+func _chart_focus_changed(payload: Dictionary) -> void:
+	if not is_instance_valid(_chart_focus_text):
+		return
+	_chart_focus_text.text = String(payload.get("text", ""))
+	for pair: Array in [["route_contact_previous", "previous_enabled"], ["route_contact_next", "next_enabled"], ["route_contact_clear", "clear_enabled"]]:
+		var button: Button = _buttons.get(pair[0])
+		if is_instance_valid(button):
+			button.disabled = not bool(payload.get(pair[1], false))
