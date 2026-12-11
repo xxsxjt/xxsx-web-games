@@ -234,3 +234,12 @@
 - **实测。** 原runner仅选原Stage58回放输入683项（包含完整原回放231项）及新增独立Stage62套件1175项，最终合计 **1858项／0失败／0诊断**；Python runner **7测试通过**。新覆盖空／单／多／最大账本、String／Dictionary等价与重编码、严格JSON、schema优先拒绝、损坏标量、int64／分数／subnormal／最大有限浮点／有符号零、边界原子拒绝、不可变输入、旧包装与实际Review.view成功／失败及省略24节点整合。最终证据 `/tmp/stormline-stage62-final-9jec3ohi/qa/summary.json`，源码指纹一致且隔离profile无意外玩家档案。首次两入口已有1832项全通过，后补严格JSON检查及26项断言再运行上述相同两入口；首次执行不重复计为新增断言，无失败或诊断。
 - **保留与棘轮。** 所有原tests/*.gd与tests/*.cjs逐字节不变；67旧注册原序保留，只追加新套件一次，现68脚本／70默认检查，路径齐全无重复。本计划仅追加，历史stage文档不改，六个指定改动文件UTF-8 LF且无隐形格式／水印字符。继承 **98935** 下界并加1175项独立实测新断言，保留加新增下界 **100110（>=98935）**；这是保留计算，不是全量实测。完整总数仍待集成侧执行，不把重复运行或683项旧覆盖计入新增。
 - **未执行。** 未跑完整回归、其他独立应用／模拟套件、editor导入、GUI／真人试玩、PCK／EXE／ZIP、网页或远端同步／读回；未用Git或访问父目录。显式引擎日志与隔离profile全部位于外部/tmp，无工作区.log／.tmp。改动清单、命令及边界见 `docs/stage-62-voyage-review-payload-roundtrip.md`；不宣称整体完工、发行或同步完成。
+
+
+## 阶段 63 / v0.2.30：航次复盘远征隔离（定向验证完成，完整集成待执行）
+
+- **行为与兼容。** Review.begin 若快照含 `expedition_token`，只接受StormSim现有相关令牌格式（非空String、最多40字符、ASCII字母数字及 `-_:`），并在单个Review内存值中绑定。绑定复盘的observe必须携带完全相同的有效令牌；该检查先于时间、通知、计数、峰值、终局及末次样本更新。不同／缺失／畸形令牌均原子拒绝，后续本远征有效样本仍可继续。带畸形令牌的begin清空旧复盘后保持未激活，不降级为旧模式。quickplay原快照在begin和observe均不含令牌时保持旧行为；令牌快照不能切换未绑定复盘。公开API签名、view/replay返回形状、合同／时间／同刻／同令牌终局优先级、事件证据、顺序及上限不变；不改模拟器、HUD、三合同、v1存档或任何持久字段。
+- **改动文件。** `src/voyage_review.gd`、新增 `tests/stage63_voyage_review_expedition_isolation_test.gd`、仅在 `tools/regression.py` 末尾追加一次新套件、`project.godot` 版本0.2.30、本计划末尾及 `docs/stage-63-voyage-review-expedition-isolation.md`。既有测试未编辑、删除、弱化、跳过或重排；69个套件路径唯一且新路径存在。
+- **定向实测。** 官方Godot4.3 headless／Dummy运行原runner选 `voyage_review`（21）、Stage58（新增452并执行其完整继承回放683）、Stage59（349）、Stage62（1175）及新增Stage63（176），共 **2856项／0失败／0诊断**。Stage58继承的683项包含于执行总数，不作为Stage63新增覆盖重复计数。Python `python3 -B -m unittest discover -s tools -p test_regression.py -v`：**7项通过**。精确Godot命令、覆盖范围、结果和编辑器导入边界见Stage63文档；最终runner证据 `/tmp/stormline-stage63-qa-20261211b/summary.json` 显示5个入口全通过、运行源码指纹一致、隔离profile无意外玩家文件。
+- **断言棘轮。** 继承下界 **98935**，Stage62独立新增1175、Stage63独立新增176，保守保留加新增下界 **100286（>=98935）**；不是完整套件实测总数。现有复盘回放与view行为仍由保留套件覆盖。
+- **验证边界。** 另一次Godot4.3 `--headless --editor --quit`导入进程退出码为0，但编辑器初始化时输出4条本机socket监听错误（`_sock == -1`、`ERR_CANT_CREATE`），没有GDScript解析诊断；不把它记作干净的全项目editor导入通过，也未隐藏错误。被选脚本在headless运行中解析、执行且零诊断。未执行全量回归、其他无关模拟／应用套件、GUI／真人、PCK／EXE／ZIP、网页及Git／远端同步读回；无工作区日志或临时证据，不访问父目录。

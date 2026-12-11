@@ -10,6 +10,7 @@ const REPLAY_SCHEMA := "stormline-voyage-events/1"
 
 var _active := false
 var _contract_id := ""
+var _expedition_token: Variant = null
 var _previous: Dictionary = {}
 var _events: Array[Dictionary] = []
 var _counts: Dictionary = {}
@@ -27,6 +28,7 @@ var _finished := false
 func clear() -> void:
 	_active = false
 	_contract_id = ""
+	_expedition_token = null
 	_previous = {}
 	_events.clear()
 	_counts.clear()
@@ -46,8 +48,12 @@ func begin(snapshot: Dictionary) -> void:
 	if not snapshot.get("contract_id", null) is String or snapshot.contract_id.is_empty() \
 			or not _time_number(snapshot, "time"):
 		return
+	if snapshot.has("expedition_token") and not _valid_expedition_token(snapshot.expedition_token):
+		return
 	_active = true
 	_contract_id = String(snapshot.contract_id)
+	if snapshot.has("expedition_token"):
+		_expedition_token = snapshot.expedition_token
 	_previous = _sample(snapshot)
 	_start_time = snapshot.time
 	_start_hull = snapshot.hull if _number(snapshot, "hull") else null
@@ -60,7 +66,8 @@ func begin(snapshot: Dictionary) -> void:
 
 func observe(snapshot: Dictionary) -> void:
 	if not _active or _finished or not snapshot.get("contract_id", null) is String \
-			or snapshot.contract_id != _contract_id or not _time_number(snapshot, "time") \
+			or snapshot.contract_id != _contract_id or not _same_expedition(snapshot) \
+			or not _time_number(snapshot, "time") \
 			or snapshot.time <= _previous.time or not _valid_notification(snapshot):
 		return
 	var time: Variant = snapshot.time
@@ -376,6 +383,25 @@ func _sample(snapshot: Dictionary) -> Dictionary:
 		if _number(snapshot, key):
 			result[key] = snapshot[key]
 	return result
+
+
+func _same_expedition(snapshot: Dictionary) -> bool:
+	if _expedition_token != null:
+		return snapshot.has("expedition_token") and _valid_expedition_token(snapshot.expedition_token) \
+			and snapshot.expedition_token == _expedition_token
+	# Legacy quickplay snapshots have no deployment token. They remain compatible,
+	# while a token-bearing snapshot cannot switch an unbound review's identity.
+	return not snapshot.has("expedition_token")
+
+
+func _valid_expedition_token(value: Variant) -> bool:
+	# Match StormSim's existing correlation-token representation and bounds.
+	if not value is String or value.is_empty() or value.length() > 40:
+		return false
+	for character: String in value:
+		if not character in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_:":
+			return false
+	return true
 
 
 func _rising(snapshot: Dictionary, key: String) -> bool:
