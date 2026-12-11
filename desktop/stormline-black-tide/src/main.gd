@@ -14,6 +14,7 @@ const Catalog = preload("res://src/expedition_catalog.gd")
 const Navigation = preload("res://src/public_navigation.gd")
 const NavigationApproach = preload("res://src/navigation_approach.gd")
 const NavigationMotion = preload("res://src/navigation_motion.gd")
+const NavigationInspection = preload("res://src/navigation_inspection.gd")
 const Segments = preload("res://src/voyage_segments.gd")
 const Reference = preload("res://src/voyage_reference.gd")
 const StormMarkers = preload("res://src/observed_storm_markers.gd")
@@ -177,10 +178,12 @@ func _publish(delta: float, snap_camera: bool = false) -> void:
 		var hud_view := view.duplicate()
 		hud_view["navigation"] = Navigation.project(view, _nav_route, _nav_index)
 		if mode == "expedition":
-			if screen in ["running", "paused"]:
-				hud_view["navigation_motion"] = NavigationMotion.project(view, hud_view.navigation)
 			if screen == "running":
 				_update_navigation_leg(view)
+			if screen in ["running", "paused"]:
+				var instruments: Dictionary = NavigationInspection.compose(view, hud_view.navigation, _nav_leg_view, navigation_approach.view())
+				hud_view["navigation_motion"] = instruments.motion
+				hud_view["navigation_clearance"] = instruments.clearance
 			hud_view["navigation_leg"] = _nav_leg_view.duplicate(true)
 			hud_view["navigation_approach"] = navigation_approach.view()
 			hud_view["expedition_ui"] = true
@@ -878,17 +881,25 @@ func _present_expedition() -> void:
 			module_actions[id] = ExpeditionState.act(expedition_state, action, {"module_id": id})
 			module_actions[id]["action"] = action
 		work_order = _work_order_view(selected)
+	# One capture supplies voyage, selected geometry and every instantaneous instrument.
+	# Frozen observers are copied only; presentation must never sample or re-anchor them.
+	var public: Dictionary = sim.snapshot() if screen == "paused" else _navigation_public()
+	var navigation: Dictionary = Navigation.project(public, _nav_route, _nav_index)
+	var inspectable: bool = screen == "paused" and _pending.is_empty() and _confirmation.is_empty() \
+		and not _expedition_conflict and expedition_state.get("status") == "active" \
+		and public.get("phase") not in ["success", "failed"] and _deployment_matches(public)
+	var inspection: Dictionary = NavigationInspection.compose(public, navigation, _nav_leg_view, navigation_approach.view()) if inspectable else {}
 	expedition_hud.present({"screen": screen, "state": expedition_state, "archive": _archive,
 		"file": expedition_file.get_file(), "offer": selected, "offers": offers, "launch": launch,
 		"services": services, "module_actions": module_actions, "work_order": work_order,
-		"navigation": Navigation.project(_navigation_public(), _nav_route, _nav_index),
+		"navigation": navigation, "navigation_inspection": inspection, "inspection_available": inspectable,
 		"muted": muted, "notice": _expedition_notice, "error": _expedition_error, "conflict": _expedition_conflict,
 		"confirmation": _confirmation, "restore_preview": _restore_preview_text, "pending": not _pending.is_empty(), "retryable": _pending.has("change"),
 		"pending_state": _pending.get("change", {}).get("state", {}),
 		"terminal": _terminal, "review": review.view(), "segments": segments.view(),
 		"storm_markers": storm_markers.view() if screen in ["paused", "debrief"] else {},
 		"reference": voyage_reference.view(),
-		"voyage": sim.snapshot() if screen == "paused" else {}})
+		"voyage": public if screen == "paused" else {}})
 
 
 func _work_order_view(selected: Dictionary) -> Dictionary:

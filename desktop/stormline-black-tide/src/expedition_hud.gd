@@ -30,6 +30,8 @@ var _scroll: ScrollContainer
 var _screen := ""
 var _tab := "chart"
 var _review_open := false
+var _inspection_open: bool = false
+var _inspection_body: VBoxContainer
 var _view: Dictionary = {}
 var _buttons: Dictionary = {}
 var _focus_first := ""
@@ -49,7 +51,13 @@ func _ready() -> void:
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	background.add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	get_viewport().size_changed.connect(_inspection_resized)
 	close()
+
+
+func _inspection_resized() -> void:
+	if visible and _inspection_open:
+		_rebuild(true)
 
 
 func close() -> void:
@@ -57,6 +65,14 @@ func close() -> void:
 	_screen = ""
 	_view = {}
 	_review_open = false
+	_inspection_open = false
+	_inspection_body = null
+	_buttons.clear()
+	if is_instance_valid(_page):
+		_root.remove_child(_page)
+		_page.queue_free()
+	_page = null
+	_scroll = null
 	_tab = "chart"
 
 
@@ -66,7 +82,10 @@ func present(view: Dictionary) -> void:
 	if _screen != next:
 		_review_open = false
 		_tab = "chart"
+	if not same_page or not _can_inspect(view):
+		_inspection_open = false
 	_view = view.duplicate()
+	_view["navigation_inspection"] = view.get("navigation_inspection", {}).duplicate(true)
 	# Retain the parallel records/trends as one isolated presentation snapshot.
 	var markers: Variant = view.get("storm_markers")
 	_view["storm_markers"] = markers.duplicate(true) if markers is Dictionary else {}
@@ -103,6 +122,7 @@ func _rebuild(preserve_context: bool) -> void:
 		_root.remove_child(_page)
 		_page.queue_free()
 	_buttons.clear()
+	_inspection_body = null
 	_focus_first = ""
 	_page = _column(_root, 7)
 	var state: Dictionary = _view.state
@@ -138,6 +158,10 @@ func _rebuild(preserve_context: bool) -> void:
 		var row := _row(_page, 8)
 		_button(row, "切回结算  [V]" if _review_open else "航次复盘  [V]", "review", false, toggle_review)
 		_label(row, "复盘仅在本次结算保留；远征账本随档案保存。", 16, MUTED).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if _can_inspect(_view):
+		var inspector_header := _row(_page, 8)
+		_label(inspector_header, "航点仪表 · 暂停只读", 20, TEAL).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_button(inspector_header, "收起航点仪表" if _inspection_open else "查看航点仪表", "inspect_close" if _inspection_open else "inspect_open", false, _toggle_inspection)
 	_scroll = ScrollContainer.new()
 	_scroll.name = "ExpeditionScroll"
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -182,7 +206,23 @@ func _restore_focus(serial: int, id: String, scroll_y: int) -> void:
 	# Native follow_focus also defers a scroll; restore the saved context last.
 	await get_tree().process_frame
 	if serial == _draw_serial and visible:
-		_scroll.scroll_vertical = scroll_y
+		if _inspection_open and is_instance_valid(_inspection_body):
+			# Reconcile the actual content rect after wrapping/container layout settles.
+			# A prior tall Label must not leave a stale tall VBox after replacement.
+			_inspection_body.update_minimum_size()
+			_inspection_body.queue_sort()
+			_scroll.queue_sort()
+			await get_tree().process_frame
+			if serial != _draw_serial or not visible:
+				return
+			# Wrapped Labels may settle a line taller than the cached minimum.
+			# Use actual child rectangles too, then publish the same reachable extent.
+			_reconcile_inspection_extent(_inspection_body)
+			await get_tree().process_frame
+			if serial != _draw_serial or not visible:
+				return
+		var bar := _scroll.get_v_scroll_bar()
+		_scroll.scroll_vertical = clampi(scroll_y, 0, maxi(0, ceili(bar.max_value - bar.page)))
 
 
 func _build_archive(body: VBoxContainer, actions: HBoxContainer) -> void:
@@ -458,7 +498,52 @@ func _build_damage_outfit(body: VBoxContainer, state: Dictionary) -> void:
 	_label(panel, "带破口出航会从干舱重新进水；港内排干与临时封堵不修结构。失联中断会损失全部预装包并另增 0.35 破口。", 17, AMBER)
 
 
+func _can_inspect(view: Dictionary) -> bool:
+	return view.get("screen") == "paused" and bool(view.get("inspection_available", false)) \
+		and not bool(view.get("pending", false)) and not bool(view.get("conflict", false)) \
+		and String(view.get("confirmation", "")).is_empty()
+
+
+func _toggle_inspection() -> void:
+	if not visible or not _can_inspect(_view):
+		return
+	_inspection_open = not _inspection_open
+	_rebuild(false)
+
+
+func _reconcile_inspection_extent(body: VBoxContainer) -> void:
+	if body != _inspection_body or not visible or not _inspection_open:
+		return
+	var height: float = 0.0
+	for child: Control in body.get_children():
+		height = maxf(height, child.position.y + child.size.y)
+	# ScrollContainer measures the minimum, so changing size alone is insufficient.
+	# Recompute from children, excluding our previous floor so it can shrink too.
+	if body.custom_minimum_size.y != height:
+		body.custom_minimum_size.y = height
+	body.size.y = height
+
+
+func _build_inspection(body: VBoxContainer) -> void:
+	_inspection_body = body
+	body.name = "NavigationInspectionBody"
+	body.sort_children.connect(_reconcile_inspection_extent.bind(body))
+	var bundle: Dictionary = _view.get("navigation_inspection", {})
+	_label(body, String(bundle.get("time_text", "模拟时刻不可用 · 暂停中读数冻结")), 18, TEAL)
+	for section: Array in [["waypoint", "所选公开航点"], ["leg", "航段参考"], ["approach", "取样接近读数"], ["motion", "相对运动"], ["clearance", "直连礁圈净距"]]:
+		var panel := _card(body, String(section[1]))
+		var reading: Dictionary = bundle.get(section[0], {})
+		var label := _label(panel, String(reading.get("text", "读数不可用")), 18)
+		label.name = "Inspection_" + String(section[0])
+	_label(body, "米制；航向零指北，方位以北为基准。公开几何不表示安全走廊；仍须手动驾驶，不自动导航或完成目标。", 17, MUTED).name = "InspectionBoundary"
+
+
 func _build_paused(body: VBoxContainer, actions: HBoxContainer) -> void:
+	if _inspection_open and _can_inspect(_view):
+		_build_inspection(body)
+		_action(actions, "继续驾驶 [P / Esc]", "resume", true)
+		_action(actions, "放弃本次部署…", "abandon", false)
+		return
 	var voyage: Dictionary = _view.voyage
 	var meta: Dictionary = voyage.get("expedition", {})
 	var panel := _card(body, String(meta.get("name", "远征部署")))
