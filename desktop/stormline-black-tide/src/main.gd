@@ -18,6 +18,7 @@ const NavigationInspection = preload("res://src/navigation_inspection.gd")
 const NavigationRoutePreview = preload("res://src/navigation_route_preview.gd")
 const NavigationReefPassages = preload("res://src/navigation_reef_passages.gd")
 const NavigationRouteComparison = preload("res://src/navigation_route_comparison.gd")
+const NavigationRouteChart = preload("res://src/navigation_route_chart.gd")
 const Segments = preload("res://src/voyage_segments.gd")
 const Reference = preload("res://src/voyage_reference.gd")
 const StormMarkers = preload("res://src/observed_storm_markers.gd")
@@ -899,12 +900,13 @@ func _present_expedition() -> void:
 	var route_preview: Dictionary = NavigationRoutePreview.project(public, navigation) if inspectable else {}
 	var reef_passages: Dictionary = NavigationReefPassages.project(public, route_preview) if inspectable else {}
 	var route_comparison: Dictionary = NavigationRouteComparison.project(public, navigation) if inspectable else {}
+	var route_chart: Dictionary = NavigationRouteChart.compose(public, route_comparison) if inspectable else {}
 	expedition_hud.present({"screen": screen, "state": expedition_state, "archive": _archive,
 		"file": expedition_file.get_file(), "offer": selected, "offers": offers, "launch": launch,
 		"services": services, "module_actions": module_actions, "work_order": work_order,
 		"navigation": navigation, "navigation_inspection": inspection, "inspection_available": inspectable,
 		"navigation_route_preview": route_preview, "navigation_reef_passages": reef_passages,
-		"navigation_route_comparison": route_comparison,
+		"navigation_route_comparison": route_comparison, "navigation_route_chart": route_chart,
 		"muted": muted, "notice": _expedition_notice, "error": _expedition_error, "conflict": _expedition_conflict,
 		"confirmation": _confirmation, "restore_preview": _restore_preview_text, "pending": not _pending.is_empty(), "retryable": _pending.has("change"),
 		"pending_state": _pending.get("change", {}).get("state", {}),

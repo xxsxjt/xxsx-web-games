@@ -4,6 +4,8 @@ extends CanvasLayer
 
 signal requested(action: String, value: String)
 
+const RouteChart = preload("res://src/navigation_route_chart.gd")
+const RouteChartView = preload("res://src/navigation_route_chart_view.gd")
 const Catalog = preload("res://src/expedition_catalog.gd")
 const State = preload("res://src/expedition_state.gd")
 const Damage = preload("res://src/damage_control.gd")
@@ -32,6 +34,13 @@ var _tab := "chart"
 var _review_open := false
 var _inspection_open: bool = false
 var _inspection_body: VBoxContainer
+var _chart_id: String = ""
+var _chart_initialized: bool = false
+var _chart_context: Variant = null
+var _chart_view: RouteChartView
+var _chart_popup: PopupMenu
+var _chart_selector: OptionButton
+var _chart_legend: Label
 var _view: Dictionary = {}
 var _buttons: Dictionary = {}
 var _focus_first := ""
@@ -56,11 +65,12 @@ func _ready() -> void:
 
 
 func _inspection_resized() -> void:
-	if visible and _inspection_open:
+	if is_inside_tree() and visible and _inspection_open:
 		_rebuild(true)
 
 
 func close() -> void:
+	_clear_chart()
 	_draw_serial += 1
 	hide()
 	_screen = ""
@@ -84,15 +94,22 @@ func present(view: Dictionary) -> void:
 		_review_open = false
 		_tab = "chart"
 	var inspectable: bool = _can_inspect(view)
-	if not same_page or not inspectable:
+	var context: Variant = view.get("state", {}).get("active", {}).get("token")
+	if not same_page or not inspectable or context != _chart_context:
+		_clear_chart()
 		_inspection_open = false
+	_chart_context = context if inspectable else null
 	_view = view.duplicate()
-	for field: String in ["navigation_inspection", "navigation_route_preview", "navigation_reef_passages", "navigation_route_comparison"]:
+	for field: String in ["navigation_inspection", "navigation_route_preview", "navigation_reef_passages", "navigation_route_comparison", "navigation_route_chart"]:
 		var reading: Variant = view.get(field)
 		_view[field] = reading.duplicate(true) if inspectable and reading is Dictionary else {}
 	# Retain the parallel records/trends as one isolated presentation snapshot.
 	var markers: Variant = view.get("storm_markers")
 	_view["storm_markers"] = markers.duplicate(true) if markers is Dictionary else {}
+	var chart: Dictionary = _view.get("navigation_route_chart", {})
+	if inspectable and not _chart_initialized:
+		_chart_id = RouteChart.default_id(chart)
+		_chart_initialized = not _chart_id.is_empty()
 	_screen = next
 	show()
 	_rebuild(same_page)
@@ -117,8 +134,10 @@ func scroll_with_key(key: Key) -> void:
 
 
 func _rebuild(preserve_context: bool) -> void:
+	_invalidate_chart_view()
 	var owner := get_viewport().gui_get_focus_owner()
 	var focus_id := ""
+	var chart_focus: bool = preserve_context and owner is OptionButton and owner.name == "RouteChartSelector"
 	if preserve_context and owner != null and owner.has_meta("expedition_button"):
 		focus_id = String(owner.get_meta("expedition_button"))
 	var scroll_y: int = _scroll.scroll_vertical if preserve_context and is_instance_valid(_scroll) else 0
@@ -192,14 +211,14 @@ func _rebuild(preserve_context: bool) -> void:
 		_action(actions, "退出", "quit", false)
 	_label(_page, "Tab 选控件 · Enter 确认 · 滚轮 / PgUp / PgDn 浏览", 15, MUTED)
 	_draw_serial += 1
-	_restore_focus.call_deferred(_draw_serial, focus_id, scroll_y)
+	_restore_focus.call_deferred(_draw_serial, "route_chart_selector" if chart_focus else focus_id, scroll_y)
 
 
 func _restore_focus(serial: int, id: String, scroll_y: int) -> void:
 	if serial != _draw_serial or not visible or not is_instance_valid(_scroll):
 		return
 	_scroll.scroll_vertical = scroll_y
-	var button: Button = _buttons.get(id, _buttons.get(_focus_first))
+	var button: BaseButton = _chart_selector if id == "route_chart_selector" and is_instance_valid(_chart_selector) else _buttons.get(id, _buttons.get(_focus_first))
 	if is_instance_valid(button) and not button.disabled and button.is_visible_in_tree():
 		button.grab_focus()
 	else:
@@ -548,7 +567,104 @@ func _build_inspection(body: VBoxContainer) -> void:
 	var comparison: Dictionary = _view.get("navigation_route_comparison", {})
 	var comparison_panel := _card(body, "公开航线对照")
 	_label(comparison_panel, String(comparison.get("text", "公开航线对照不可用")), 18).name = "RouteComparisonText"
+	_build_route_chart(body)
 	_label(body, "米制；航向零指北，方位以北为基准。公开几何不表示安全走廊；仍须手动驾驶，不自动导航或完成目标。", 17, MUTED).name = "InspectionBoundary"
+
+
+
+func _invalidate_chart_view() -> void:
+	if is_instance_valid(_chart_popup):
+		_chart_popup.hide()
+		_chart_popup.queue_free()
+	_chart_popup = null
+	if is_instance_valid(_chart_view):
+		_chart_view.clear()
+	_chart_view = null
+	_chart_selector = null
+	_chart_legend = null
+
+
+func _clear_chart() -> void:
+	_view.erase("navigation_route_chart")
+	_invalidate_chart_view()
+	_chart_id = ""
+	_chart_initialized = false
+	_chart_context = null
+
+
+func _exit_tree() -> void:
+	_draw_serial += 1
+	_clear_chart()
+
+
+func _build_route_chart(body: VBoxContainer) -> void:
+	var panel := _card(body, "公开航线示意图")
+	var source: Dictionary = _view.get("navigation_route_chart", {})
+	_label(panel, "图示候选（仅查看）", 18, TEAL)
+	_chart_selector = OptionButton.new()
+	_chart_selector.name = "RouteChartSelector"
+	_chart_selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chart_selector.fit_to_longest_item = false
+	_chart_selector.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	panel.add_child(_chart_selector)
+	# Native popup is a viewport overlay, outside the single scrolling page.
+	# Keep it alive until the selector is freed; invalidate it with that page.
+	_chart_popup = _chart_selector.get_popup()
+	_chart_popup.reparent(self)
+	_chart_popup.theme = _root.theme
+	var selected: int = -1
+	if RouteChart._world_valid(source):
+		var rows: Array = source.get("rows", [])
+		for i: int in range(rows.size()):
+			var row: Dictionary = rows[i]
+			# Compact single line; complete untrusted names stay in ordinary Labels.
+			_chart_selector.add_item("候选 %d · %s" % [i + 1, String(row.route_label).replace("\n", " ").replace("\r", " ").left(36)])
+			_chart_selector.set_item_metadata(i, row.route_id)
+			if row.route_id == _chart_id:
+				selected = i
+		if rows.is_empty():
+			_chart_selector.add_item("无公开候选")
+			_chart_selector.disabled = true
+		elif selected == -1:
+			_chart_selector.add_item("图示候选已失效 · 不可用")
+			selected = _chart_selector.item_count - 1
+			_chart_selector.set_item_disabled(selected, true)
+	else:
+		_chart_selector.add_item("公开航线示意图不可用")
+		_chart_selector.disabled = true
+	_chart_selector.select(maxi(0, selected))
+	_chart_selector.item_selected.connect(_chart_selected)
+	_chart_legend = _label(panel, "", 17)
+	_chart_legend.name = "RouteChartLegend"
+	_chart_view = RouteChartView.new()
+	_chart_view.name = "RouteChartView"
+	_chart_view.custom_minimum_size = Vector2(0, 260)
+	_chart_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_child(_chart_view)
+	_chart_view.projected.connect(_chart_projected)
+	_chart_view.configure(source, _chart_id)
+
+
+func _chart_selected(index: int) -> void:
+	if not visible or not _inspection_open or not _can_inspect(_view) or not is_instance_valid(_chart_selector) \
+		or index < 0 or index >= _chart_selector.item_count or _chart_selector.is_item_disabled(index):
+		return
+	var identity: Variant = _chart_selector.get_item_metadata(index)
+	if not identity is String or identity.is_empty():
+		return
+	_chart_id = identity
+	_chart_initialized = true
+	_chart_view.configure(_view.get("navigation_route_chart", {}), _chart_id)
+
+
+func _chart_projected(payload: Dictionary) -> void:
+	if not is_instance_valid(_chart_legend) or not is_instance_valid(_chart_view):
+		return
+	var text: String = RouteChart.legend(_view.get("navigation_route_chart", {}), _chart_id)
+	if not bool(payload.get("available", false)):
+		text += "\n" + String(payload.get("text", "公开航线示意图不可用"))
+	if _chart_legend.text != text:
+		_chart_legend.text = text
 
 
 func _build_paused(body: VBoxContainer, actions: HBoxContainer) -> void:

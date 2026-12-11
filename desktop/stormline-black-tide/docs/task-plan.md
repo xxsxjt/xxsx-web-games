@@ -391,3 +391,12 @@
 - **投影及兼容。** 全列表先严格验证；坏末候选整份不可用，空列表明确无候选。复用 Preview／Passages，不复制几何算法；距离与接触可用性独立，不可用为 null，坏 hazards 不抹掉合法距离。不新增 snapshot、观察器采样或持久字段；Sim／经济／State／Store／成绩／sidecar／v1及原损管规则不改。HUD 第四份载荷沿原守卫／Dictionary／深复制、唯一滚动、延迟布局及夹紧流程。
 - **真实 focused 结果。** 两个新独立入口末尾各注册一次，原94脚本保持顺序及执行逻辑，原 tests 和历史 docs 字节不变。最终同次 headless 纯规则191、应用5203，合计5394项／零失败／零引擎诊断；Python工具12测试通过。summary实测源码未变、profile无意外玩家档。真实旧／损管付费开航、等价Sim、State／Store／文件／观察器指纹、自然失败、全部原清理守卫及三快玩已覆盖；异常守卫、Unicode／多行／markup-like／长短替换及短窗口是synthetic无窗口布局，不是真人渲染验收。
 - **未执行门禁。** 按短会话约束未跑完整默认回归及独立import，最终全量断言数未测，仍须同次默认零失败／诊断且>=180381及任何更高已验证基线；不拼接历史或focused计数。本轮禁git及父目录访问，未同步远端，不能称阶段完整验收。无GUI／真人／导出／EXE／ZIP／网页构建或发布。实现及独立实测记录见 `docs/stage-81-paused-public-route-comparison.md`。
+
+
+## 阶段 82 / v0.2.48：暂停公开航线示意图
+
+- **feature。** 原唯一暂停滚动页在 Stage81 对照后添加图示卡片；原生 OptionButton 按原序和 route_id 查看完整候选，首次暂停选当前导航或第一条。图示与实际导航独立，重绘／resize 保留 ID；失效明确不可用不替换，空列表禁用。完整候选区别于 Stage78 剩余预览，手动完成／清空不删除候选。
+- **数据与绘制。** Main 只在原 inspectable 守卫内复用已捕获 public 及已算 comparison.rows；纯 Chart 严格检查整个候选列表、1–3 点／最多12条、唯一 ID、类型与有限数值，并沿用 Clearance 的公开礁策略和原始 hazard_index。HUD 深复制，原生 Control 仅投影缓存：同次船位、完整折线、重复点编号、所有礁圈完整外缘、固定北向及米制比例尺。统一正比例、40 m 最小显示跨度，坏数据／尺寸／溢出清图。原生弹窗置于滚动页外，页面仍只有原 ScrollContainer；普通 wrapping Label 保留完整名称／坐标／原始半径。
+- **生命周期与兼容。** 退出驾驶暂停、关闭 HUD、失去资格、部署身份替换及节点移除清空图源／ID／原生选项和绘制载荷；旧 deferred 序号失效。无额外 snapshot／观察器采样／导航动作／存档写入，不改模拟、State／Store、经济、v1、损管启用、三合同／成绩／sidecar 或旧导航 schema。
+- **真实 focused 结果。** 原96脚本原序与逻辑保留，末尾追加两个独立入口，默认现为98脚本／100检查。最终同次官方4.3 headless／Dummy：纯规则173、真实应用5307，共5480项／零失败／零引擎诊断；Python工具12测试通过。summary passed=true、sources_unchanged=true、unexpected_player_files=[]。旧／正式损管真实付费开航、全内存及文件字节、独立Sim、自然失败／返坞／重读／重开／三快玩、原守卫及四种尺寸通过；异常守卫／成功终局／长名布局为明确synthetic，无真人渲染验收。旧tests及历史文档字节核验保留。
+- **未执行门禁。** 本轮短会话限制只运行两个新Godot入口（修正后重跑同一对），未跑完整默认回归、独立import、旧导航／暂停入口、PCK或远端同步。最终全量必须同次>=185852且不低于更高已验证基线，零失败／引擎诊断；focused／历史不拼接充数。禁止git及父目录访问，未fetch／推送／远端逐文件读回，不能称同步完成或阶段完整验收。未GUI／真人／EXE／ZIP／网页构建或发布。详见 `docs/stage-82-paused-public-route-chart.md`。
