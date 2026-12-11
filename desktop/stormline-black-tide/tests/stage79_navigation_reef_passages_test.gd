@@ -58,6 +58,7 @@ func _run() -> void:
 	_precision()
 	_rejection()
 	_ownership()
+	_stage80_stability()
 	print("PASS stage79_navigation_reef_passages checks=%d failures=%d" % [checks, failures])
 	quit(0 if failures == 0 else 1)
 
@@ -255,3 +256,82 @@ func _ownership() -> void:
 	empty.steps.append("changed")
 	empty.contacts.append("changed")
 	_check(Passages.project(null, null).steps.is_empty() and Passages.project(null, null).contacts.is_empty(), "unavailable arrays owned")
+
+
+## Stage80 additions run once in this existing registered entry (no duplicate suite).
+func _stage80_stability() -> void:
+	var start_checks: int = checks
+	for value: Variant in [null, true, false, "1", [], {}, Vector2.ZERO, Vector2(NAN, 0), Vector2(0, INF), 0, 1, -1, 0.0, -0.0, 1e-300, NAN, INF, -INF, "", "礁Ω\n[b]原文[/b]"]:
+		_check(Clearance.is_point(value) == (value is Vector2 and value.is_finite()), "stage80 strict finite Vector2")
+		_check(Clearance.is_number(value) == ((value is int or value is float) and is_finite(float(value))), "stage80 strict finite numeric, never bool/string")
+		_check(Clearance.is_label(value) == (value is String and not value.is_empty()), "stage80 exact label validation")
+	var tiny: Vector2 = Vector2(1e-40, 0)
+	var lengths: Array = [
+		[Vector2.ZERO, Vector2.ZERO, 0.0], [Vector2.ZERO, Vector2(3, 4), 5.0],
+		[Vector2(7, -2), Vector2(10, 2), 5.0], [Vector2.ZERO, tiny, float(tiny.x)],
+		[Vector2.ZERO, Vector2(1e30, 0), null], [Vector2(-3e38, 0), Vector2(3e38, 0), null],
+		[Vector2(NAN, 0), Vector2.ZERO, null], [Vector2.ZERO, Vector2(0, INF), null]]
+	for fixture: Array in lengths:
+		for reverse: bool in [false, true]:
+			var length_m: float = Clearance.route_length(fixture[1] if reverse else fixture[0], fixture[0] if reverse else fixture[1])
+			_check(is_nan(length_m) if fixture[2] == null else length_m == fixture[2], "stage80 shared route length exact axial/3-4-5/zero/tiny/native overflow policy")
+	# Full scalar clearance intentionally remains available above native length range.
+	_check(Clearance.reef_geometry(Vector2.ZERO, Vector2(1e30, 0), _reef(Vector2(5e29, 3), 2)).clearance_m == 1.0, "stage80 clearance retains distinct legacy native-length boundary")
+	var cases: Array = [
+		[Vector2(-1, 0), 1.0, 0.0, 0.0, 0.0, "tangent"],
+		[Vector2(-1, 0), 2.0, 0.0, 1.0, -1.0, "penetrating"],
+		[Vector2(11, 0), 2.0, 9.0, 10.0, -1.0, "penetrating"],
+		[Vector2(10, 0), 0.0, 10.0, 10.0, 0.0, "tangent"],
+		[Vector2(0, 0), 0.0, 0.0, 0.0, 0.0, "tangent"],
+		[Vector2(5, 0), 1e200, 0.0, 10.0, -1e200, "penetrating"]]
+	for turns: int in range(4):
+		for shift: Vector2 in [Vector2.ZERO, Vector2(32, -64)]:
+			for reverse: bool in [false, true]:
+				for fixture: Array in cases:
+					var origin: Vector2 = _transform(Vector2(10, 0) if reverse else Vector2.ZERO, turns, shift)
+					var target: Vector2 = _transform(Vector2.ZERO if reverse else Vector2(10, 0), turns, shift)
+					var public: Dictionary = _public([_reef(_transform(fixture[0], turns, shift), fixture[1])], origin)
+					var preview: Dictionary = _preview(public, [target])
+					var before: PackedByteArray = var_to_bytes([public, preview])
+					var geometry: Dictionary = Clearance.reef_geometry(origin, target, public.hazards[0])
+					var clearance: Dictionary = Clearance.project(public, {"active": true, "point": target})
+					var report: Dictionary = Passages.project(public, preview)
+					_check(geometry.keys() == ["available", "length_m", "along_m", "perpendicular_m", "start_distance_m", "end_distance_m", "distance_m", "clearance_m", "relation"], "stage80 geometry field order unchanged")
+					_check(report.available and report.contacts.size() == 1, "stage80 endpoint and overflowing-chord fallback available")
+					if not report.available or report.contacts.size() != 1:
+						continue
+					var contact: Dictionary = report.contacts[0]
+					_check(contact.start_m == (10.0 - float(fixture[3]) if reverse else fixture[2]) and contact.end_m == (10.0 - float(fixture[2]) if reverse else fixture[3]), "stage80 analytic finite endpoint interval under reversal/rotation/translation")
+					_check(contact.span_m == float(fixture[3]) - float(fixture[2]), "stage80 exact clipped span")
+					_check(contact.clearance_m == fixture[4] and clearance.clearance_m == fixture[4] and geometry.clearance_m == fixture[4], "stage80 three projections share exact signed clearance")
+					_check(contact.relation == fixture[5] and clearance.relation == fixture[5], "stage80 tangent/penetration classification, no epsilon")
+					_check(var_to_bytes([public, preview]) == before, "stage80 all nested inputs byte immutable")
+					_check(var_to_bytes(Passages.project(public, preview)) == var_to_bytes(report), "stage80 repeated full schema/text/ordering byte identical")
+	for radius: float in [1e-200, 1e-160, 1e-100, 1e100, 1e200, 1e308]:
+		var public: Dictionary = _public([_reef(Vector2(5, 0), radius)])
+		var preview: Dictionary = _preview(public)
+		var report: Dictionary = Passages.project(public, preview)
+		_check(report.available and report.contacts.size() == 1, "stage80 product underflow/overflow fallback radius=%s result=%s" % [radius, report])
+		if report.available and report.contacts.size() == 1:
+			_check(report.contacts[0].span_m == minf(10.0, 2.0 * radius), "stage80 tiny positive chord retained and huge chord clamped IEEE64=" + var_to_bytes([radius, report.contacts[0].span_m, minf(10.0, 2.0 * radius)]).hex_encode())
+			_check(report.contacts[0].clearance_m == -radius and report.contacts[0].relation == "penetrating", "stage80 sub-display negative values never become tangent")
+	# Mixed simultaneous failures retain validation priority, and an earlier valid
+	# contact cannot leak through a corrupt final step or final hazard.
+	var public: Dictionary = _public([_reef(Vector2(5, 0), 2.0), {"kind": "other", "position": null, "radius": INF}, _reef(Vector2(5, 0), 2.0)])
+	var preview: Dictionary = _preview(public, [Vector2(10, 0), Vector2.ZERO, Vector2(10, 0)])
+	var report: Dictionary = Passages.project(public, preview)
+	_check(report.contacts.size() == 6 and report.checked_reefs == 2, "stage80 mixed hazards, repeated same-name reef per leg retained")
+	for i: int in range(3):
+		_check(report.steps[i].contacts[0].hazard_index == 0 and report.steps[i].contacts[1].hazard_index == 2, "stage80 exact start-distance ties retain original indices")
+	var before: PackedByteArray = var_to_bytes([public, preview])
+	report.contacts[0]["name"] = "caller mutation"
+	report.steps[2].contacts.clear()
+	_check(var_to_bytes([public, preview]) == before and Passages.project(public, preview).steps[2].contacts.size() == 2, "stage80 flat/grouped/input/repeated-output deep ownership")
+	var broken: Dictionary = preview.duplicate(true)
+	broken.steps[2].origin = Vector2.ONE
+	public.hazards.append({"radius": true})
+	var rejected: Dictionary = Passages.project(public, broken)
+	_check(rejected.reason == "steps" and rejected.contacts.is_empty() and rejected.steps.is_empty(), "stage80 discontinuous late step precedes late hazard rejection atomically")
+	_check(Passages.project(public, preview).reason == "hazard" and preview.available and preview.total_m == 30.0, "stage80 whole hazard rejection preserves independent Stage78 preview")
+	_check(Clearance.project(public, {"active": true, "point": public.position}).reason == "hazard", "stage80 hazard schema still precedes coincidence")
+	print("APP stage80 geometry added checks=%d failures=%d" % [checks - start_checks, failures])

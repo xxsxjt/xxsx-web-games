@@ -20,9 +20,9 @@ static func project(public: Variant, preview: Variant) -> Dictionary:
 		or preview.index < 0 or preview.index >= preview.count or not preview.get("steps") is Array \
 		or preview.steps.size() != preview.count - preview.index:
 		return _empty("unavailable", "preview", preview)
-	if not public is Dictionary or not _point(public.get("position")) or not _number(public.get("time")) \
-		or not _number(preview.get("time")) or float(preview.time) != float(public.time) \
-		or not _number(preview.get("total_m")) or float(preview.total_m) < 0.0:
+	if not public is Dictionary or not Clearance.is_point(public.get("position")) or not Clearance.is_number(public.get("time")) \
+		or not Clearance.is_number(preview.get("time")) or float(preview.time) != float(public.time) \
+		or not Clearance.is_number(preview.get("total_m")) or float(preview.total_m) < 0.0:
 		return _empty("unavailable", "snapshot", preview)
 	var origin: Vector2 = public.position
 	var total: float = 0.0
@@ -30,19 +30,15 @@ static func project(public: Variant, preview: Variant) -> Dictionary:
 	for i: int in range(preview.steps.size()):
 		var step: Variant = preview.steps[i]
 		if not step is Dictionary or not step.get("number") is int or step.number != preview.index + i + 1 \
-			or not _label(step.get("label")) or not _point(step.get("origin")) or step.origin != origin \
-			or not _point(step.get("target")) or not _number(step.get("distance_m")) \
+			or not Clearance.is_label(step.get("label")) or not Clearance.is_point(step.get("origin")) or step.origin != origin \
+			or not Clearance.is_point(step.get("target")) or not Clearance.is_number(step.get("distance_m")) \
 			or not step.get("coincident") is bool or step.coincident != (origin == step.target) \
 			or not step.get("geometric_reference") is bool or step.geometric_reference != (i > 0):
 			return _empty("unavailable", "steps", preview)
-		var offset: Vector2 = step.target - origin
-		var dx: float = float(step.target.x) - float(origin.x)
-		var dy: float = float(step.target.y) - float(origin.y)
-		var length_m: float = sqrt(dx * dx + dy * dy)
-		if not offset.is_finite() or not is_finite(offset.length()) or not is_finite(length_m) \
-			or float(step.distance_m) != length_m:
+		var length_m: float = Clearance.route_length(origin, step.target)
+		if not is_finite(length_m) or float(step.distance_m) != length_m:
 			return _empty("unavailable", "arithmetic", preview)
-		if not step.coincident and (not _number(step.get("bearing_degrees")) \
+		if not step.coincident and (not Clearance.is_number(step.get("bearing_degrees")) \
 			or float(step.bearing_degrees) < 0.0 or float(step.bearing_degrees) >= 360.0):
 			return _empty("unavailable", "steps", preview)
 		total += length_m
@@ -124,7 +120,9 @@ static func _interval(geometry: Dictionary, radius: float, cumulative: float) ->
 		if difference <= 0.0 or not is_finite(sum):
 			return {}
 		var product: float = difference * sum
-		var half: float = sqrt(product) if is_finite(product) and product > 0.0 else sqrt(difference) * sqrt(sum)
+		# Collinear half-chords equal the radius exactly. Squaring tiny radii
+		# loses significant bits (or underflows); even sqrt(r) * sqrt(r) rounds.
+		var half: float = radius if geometry.perpendicular_m == 0.0 else (sqrt(product) if is_finite(product) and product > 0.0 else sqrt(difference) * sqrt(sum))
 		if not is_finite(half) or half <= 0.0:
 			return {}
 		start = 0.0 if geometry.start_distance_m <= radius else clampf(along - half, 0.0, length_m)
@@ -148,7 +146,7 @@ static func _before(a: Dictionary, b: Dictionary) -> bool:
 
 
 static func _identity(value: Dictionary) -> bool:
-	return _label(value.get("route_id")) and _label(value.get("route_label")) \
+	return Clearance.is_label(value.get("route_id")) and Clearance.is_label(value.get("route_label")) \
 		and value.get("index") is int and value.get("count") is int and value.count >= 1 and value.count <= 3
 
 
@@ -163,18 +161,6 @@ static func _empty(state: String, reason: String, preview: Variant) -> Dictionar
 				or (key in ["index", "count"] and preview.get(key) is int):
 				result[key] = preview[key]
 	return result
-
-
-static func _point(value: Variant) -> bool:
-	return value is Vector2 and value.is_finite()
-
-
-static func _number(value: Variant) -> bool:
-	return (value is int or value is float) and is_finite(float(value))
-
-
-static func _label(value: Variant) -> bool:
-	return value is String and not value.is_empty()
 
 
 static func _meters(value: float) -> String:

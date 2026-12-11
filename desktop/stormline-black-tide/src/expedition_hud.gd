@@ -61,6 +61,7 @@ func _inspection_resized() -> void:
 
 
 func close() -> void:
+	_draw_serial += 1
 	hide()
 	_screen = ""
 	_view = {}
@@ -82,13 +83,13 @@ func present(view: Dictionary) -> void:
 	if _screen != next:
 		_review_open = false
 		_tab = "chart"
-	if not same_page or not _can_inspect(view):
+	var inspectable: bool = _can_inspect(view)
+	if not same_page or not inspectable:
 		_inspection_open = false
 	_view = view.duplicate()
-	_view["navigation_inspection"] = view.get("navigation_inspection", {}).duplicate(true)
-	_view["navigation_route_preview"] = view.get("navigation_route_preview", {}).duplicate(true) if _can_inspect(view) else {}
-	var passages: Variant = view.get("navigation_reef_passages")
-	_view["navigation_reef_passages"] = passages.duplicate(true) if _can_inspect(view) and passages is Dictionary else {}
+	for field: String in ["navigation_inspection", "navigation_route_preview", "navigation_reef_passages"]:
+		var reading: Variant = view.get(field)
+		_view[field] = reading.duplicate(true) if inspectable and reading is Dictionary else {}
 	# Retain the parallel records/trends as one isolated presentation snapshot.
 	var markers: Variant = view.get("storm_markers")
 	_view["storm_markers"] = markers.duplicate(true) if markers is Dictionary else {}
@@ -120,7 +121,7 @@ func _rebuild(preserve_context: bool) -> void:
 	var focus_id := ""
 	if preserve_context and owner != null and owner.has_meta("expedition_button"):
 		focus_id = String(owner.get_meta("expedition_button"))
-	var scroll_y := _scroll.scroll_vertical if preserve_context and is_instance_valid(_scroll) else 0
+	var scroll_y: int = _scroll.scroll_vertical if preserve_context and is_instance_valid(_scroll) else 0
 	if is_instance_valid(_page):
 		_root.remove_child(_page)
 		_page.queue_free()
@@ -195,7 +196,7 @@ func _rebuild(preserve_context: bool) -> void:
 
 
 func _restore_focus(serial: int, id: String, scroll_y: int) -> void:
-	if serial != _draw_serial or not visible:
+	if serial != _draw_serial or not visible or not is_instance_valid(_scroll):
 		return
 	_scroll.scroll_vertical = scroll_y
 	var button: Button = _buttons.get(id, _buttons.get(_focus_first))

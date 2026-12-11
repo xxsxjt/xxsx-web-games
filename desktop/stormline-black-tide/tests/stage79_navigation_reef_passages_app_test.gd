@@ -94,6 +94,8 @@ func _hidden(app: Node, note: String) -> void:
 	_check(not hud.get("_inspection_open") and hud.get("_inspection_body") == null, "no inspector references " + note)
 	var view: Dictionary = hud.get("_view")
 	_check(view.get("navigation_reef_passages", {}).is_empty(), "no stale passages " + note)
+	for field: String in ["navigation_inspection", "navigation_route_preview"]:
+		_check(view.get(field, {}).is_empty(), "stage80 no stale " + field + " " + note)
 	_check(not hud.get("_buttons").has("inspect_close"), "no stale open control " + note)
 	if not hud.visible:
 		_check(view.is_empty() and hud.get("_buttons").is_empty(), "hidden presentation detached " + note)
@@ -261,6 +263,7 @@ func _campaign(damage: bool) -> void:
 		_press(app, "inspect_close")
 	if damage:
 		await _layout(app)
+		await _stage80_pause_stability(app)
 		_unchanged(app, before, "synthetic layout isolated")
 	_press(app, "inspect_open")
 	_key(app, KEY_B, false)
@@ -442,3 +445,65 @@ func _layout(app: Node) -> void:
 	app.call("_present_expedition")
 	await _settle()
 	_press(app, "inspect_close")
+
+
+## Stage80 additions reuse the real paid campaign, never an extra contract/suite.
+func _stage80_pause_stability(app: Node) -> void:
+	var start_checks: int = checks
+	var before: Array = _baseline(app)
+	var hud: Node = app.get("expedition_hud")
+	var base: Dictionary = hud.get("_view").duplicate(true)
+	_press(app, "inspect_open")
+	for value: Variant in [null, [], true, 7, "markup Ω[b]text[/b]"]:
+		var malformed: Dictionary = base.duplicate(true)
+		for field: String in ["navigation_inspection", "navigation_route_preview", "navigation_reef_passages"]:
+			malformed[field] = value
+		hud.present(malformed)
+		for field: String in ["navigation_inspection", "navigation_route_preview", "navigation_reef_passages"]:
+			_check(hud.get("_view")[field].is_empty(), "stage80 malformed optional reading replaced atomically " + field)
+		_check(hud.get("_inspection_body").find_children("Inspection_*", "Label", true, false).size() == 5, "stage80 malformed readings retain five original sections")
+	for guard: String in ["inspection_available", "pending", "conflict", "confirmation"]:
+		var guarded: Dictionary = base.duplicate(true)
+		guarded[guard] = "abandon" if guard == "confirmation" else guard != "inspection_available"
+		hud.present(guarded)
+		_hidden(app, "stage80 synthetic " + guard)
+		for field: String in ["navigation_inspection", "navigation_route_preview", "navigation_reef_passages"]:
+			_check(hud.get("_view")[field].is_empty(), "stage80 all inspection payloads clear at guard " + field)
+	# Do not await between replacements: old deferred callbacks must be invalidated.
+	for repeat: int in range(5):
+		hud.present(base)
+		_press(app, "inspect_open")
+		hud.present(base)
+		hud.close()
+	await _settle()
+	_hidden(app, "stage80 deferred close/reopen race")
+	app.call("_present_expedition")
+	_press(app, "inspect_open")
+	for size: Vector2i in [Vector2i(960, 360), Vector2i(1280, 360), Vector2i(960, 480), SIZES[0]]:
+		app.get_viewport().size = size
+		for text: String in ["短窗口Ω[b]原文[/b]\n".repeat(80), "短"]:
+			var view: Dictionary = base.duplicate(true)
+			view.navigation_reef_passages.text = text
+			hud.present(view)
+			await _settle()
+			var scroll: ScrollContainer = hud.get("_scroll")
+			var body: VBoxContainer = hud.get("_inspection_body")
+			var bounds: Rect2 = Rect2(Vector2.ZERO, Vector2(size)).grow(1.0)
+			_check(hud.get("_root").find_children("*", "ScrollContainer", true, false).size() == 1, "stage80 exactly one native scroll after rapid redraw")
+			_check(bounds.encloses(scroll.get_global_rect()) and scroll.size.y > 0.0, "stage80 short-window scroll has reachable area " + str(size))
+			for id: String in ["inspect_close", "resume", "abandon", "mute", "quit"]:
+				var button: Button = hud.get("_buttons")[id]
+				_check(bounds.encloses(button.get_global_rect()) and button.is_visible_in_tree(), "stage80 short-window native action reachable " + id)
+			_check(body.find_child("ReefPassagesText", true, false).text == text, "stage80 long Unicode/markup-like/multiline exact plain text")
+			var bar: VScrollBar = scroll.get_v_scroll_bar()
+			_check(scroll.scroll_vertical <= maxi(0, ceili(bar.max_value - bar.page)), "stage80 replacement clamps saved scroll")
+			bar.value = bar.max_value
+			await _settle()
+			var boundary: Label = body.find_child("InspectionBoundary", true, false)
+			_check(absf(boundary.get_global_rect().end.y - scroll.get_global_rect().end.y) <= 1.0, "stage80 final line reachable even below a full-label viewport")
+	app.get_viewport().size = SIZES[2]
+	app.call("_present_expedition")
+	await _settle()
+	_press(app, "inspect_close")
+	_unchanged(app, before, "stage80 malformed/race/short-layout only")
+	print("APP stage80 pause added checks=%d failures=%d" % [checks - start_checks, failures])

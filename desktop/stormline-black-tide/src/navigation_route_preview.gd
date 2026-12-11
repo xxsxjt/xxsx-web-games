@@ -24,13 +24,13 @@ static func project(public: Variant, navigation: Variant) -> Dictionary:
 			route = candidate
 	if matches != 1:
 		return _empty("unavailable", "identity", "剩余航线不可用 · 路线失效或身份不唯一")
-	if not _label(route.get("label")) or not route.get("points") is Array:
+	if not Clearance.is_label(route.get("label")) or not route.get("points") is Array:
 		return _empty("unavailable", "route", "剩余航线不可用 · 路线几何无效")
 	var points: Array = route.points
 	if points.is_empty() or points.size() > 3:
 		return _empty("unavailable", "route", "剩余航线不可用 · 路线几何无效")
 	for point: Variant in points:
-		if not point is Dictionary or not _label(point.get("label")) or not _point(point.get("position")):
+		if not point is Dictionary or not Clearance.is_label(point.get("label")) or not Clearance.is_point(point.get("position")):
 			return _empty("unavailable", "route", "剩余航线不可用 · 路线几何无效")
 	if index == points.size() and not navigation.active:
 		var finished: Dictionary = _empty("finished", "finished", "路线已手动走完 · N 换线；预览不完成目标")
@@ -38,21 +38,19 @@ static func project(public: Variant, navigation: Variant) -> Dictionary:
 		return finished
 	if index < 0 or index >= points.size() or not navigation.active:
 		return _empty("unavailable", "index", "剩余航线不可用 · 手动序号或启用状态无效")
-	if not _point(navigation.get("point")) or navigation.point != points[index].position:
+	if not Clearance.is_point(navigation.get("point")) or navigation.point != points[index].position:
 		return _empty("unavailable", "point", "剩余航线不可用 · 当前航点与路线不一致")
-	if not public is Dictionary or not _point(public.get("position")) or not _number(public.get("time")):
+	if not public is Dictionary or not Clearance.is_point(public.get("position")) or not Clearance.is_number(public.get("time")):
 		return _empty("unavailable", "snapshot", "剩余航线不可用 · 船位或模拟时刻无效")
 	var steps: Array = []
 	var origin: Vector2 = public.position
 	var total: float = 0.0
 	for current: int in range(index, points.size()):
 		var target: Vector2 = points[current].position
-		var offset: Vector2 = target - origin
-		# Check native offset overflow, then scalar squares to retain tiny lengths.
 		var dx: float = float(target.x) - float(origin.x)
 		var dy: float = float(target.y) - float(origin.y)
-		var length_m: float = sqrt(dx * dx + dy * dy)
-		if not offset.is_finite() or not is_finite(offset.length()) or not is_finite(length_m):
+		var length_m: float = Clearance.route_length(origin, target)
+		if not is_finite(length_m):
 			return _empty("unavailable", "arithmetic", "剩余航线不可用 · 距离运算溢出")
 		total += length_m
 		if not is_finite(total):
@@ -90,18 +88,6 @@ static func project(public: Variant, navigation: Variant) -> Dictionary:
 static func _empty(state: String, reason: String, text: String) -> Dictionary:
 	return {"state": state, "available": false, "reason": reason, "text": text,
 		"route_id": "", "route_label": "", "index": -1, "count": 0, "time": null, "steps": []}
-
-
-static func _point(value: Variant) -> bool:
-	return value is Vector2 and value.is_finite()
-
-
-static func _label(value: Variant) -> bool:
-	return value is String and not value.is_empty()
-
-
-static func _number(value: Variant) -> bool:
-	return (value is int or value is float) and is_finite(float(value))
 
 
 static func _meters(value: float) -> String:

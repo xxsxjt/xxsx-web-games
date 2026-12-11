@@ -9,7 +9,7 @@ extends RefCounted
 static func project(public: Variant, selected: Variant) -> Dictionary:
 	if not selected is Dictionary or not selected.get("active") is bool or not selected.active:
 		return _unavailable("selection")
-	if not public is Dictionary or not _point(public.get("position")) or not _point(selected.get("point")):
+	if not public is Dictionary or not is_point(public.get("position")) or not is_point(selected.get("point")):
 		return _unavailable("input")
 	var hazard_error: String = validate_hazards(public.get("hazards"))
 	if not hazard_error.is_empty():
@@ -61,12 +61,29 @@ static func project(public: Variant, selected: Variant) -> Dictionary:
 			word, checked, penetrating, tangent, limiting_name, _meters(minimum)]}
 
 
-static func _point(value: Variant) -> bool:
+static func is_point(value: Variant) -> bool:
 	return value is Vector2 and value.is_finite()
 
 
-static func _number(value: Variant) -> bool:
+static func is_number(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value))
+
+
+static func is_label(value: Variant) -> bool:
+	return value is String and not value.is_empty()
+
+
+## Preview and passage validation share this exact length/overflow policy.
+## Clearance deliberately permits longer finite scalar segments, as before.
+## NaN is an internal rejection sentinel; zero-length manual steps stay valid.
+static func route_length(origin: Vector2, target: Vector2) -> float:
+	var offset: Vector2 = target - origin
+	var dx: float = float(target.x) - float(origin.x)
+	var dy: float = float(target.y) - float(origin.y)
+	var length_m: float = sqrt(dx * dx + dy * dy)
+	if not offset.is_finite() or not is_finite(offset.length()) or not is_finite(length_m):
+		return NAN
+	return length_m
 
 
 static func _meters(value: float) -> String:
@@ -90,8 +107,8 @@ static func validate_hazards(hazards: Variant) -> String:
 			return "hazard"
 		if entry.get("kind", "reef") != "reef":
 			continue
-		if not entry.get("name", "公开礁") is String or not _point(entry.get("position")) \
-			or not _number(entry.get("radius", 0.0)) or float(entry.get("radius", 0.0)) < 0.0:
+		if not entry.get("name", "公开礁") is String or not is_point(entry.get("position")) \
+			or not is_number(entry.get("radius", 0.0)) or float(entry.get("radius", 0.0)) < 0.0:
 			return "hazard"
 	return ""
 
