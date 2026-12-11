@@ -2,7 +2,10 @@ extends Control
 ## Native draw surface; only projects an owned frozen HUD source on resize.
 signal projected(payload: Dictionary)
 const Chart = preload("res://src/navigation_route_chart.gd")
+const Contacts = preload("res://src/navigation_route_chart_contacts.gd")
 var _source: Dictionary = {}
+var _contact_source: Dictionary = {}
+var _contacts_payload: Dictionary = {}
 var _route_id: String = ""
 var _payload: Dictionary = {}
 
@@ -13,14 +16,17 @@ func _ready() -> void:
 	_reproject()
 
 
-func configure(source: Dictionary, id: String) -> void:
+func configure(source: Dictionary, id: String, contacts: Dictionary = {}) -> void:
 	_source = source.duplicate(true)
+	_contact_source = contacts.duplicate(true)
 	_route_id = id
 	_reproject()
 
 
 func clear() -> void:
 	_source.clear()
+	_contact_source.clear()
+	_contacts_payload.clear()
 	_route_id = ""
 	_payload.clear()
 	queue_redraw()
@@ -34,6 +40,7 @@ func _reproject() -> void:
 	if not is_inside_tree():
 		return
 	_payload = Chart.project(_source, _route_id, size)
+	_contacts_payload = Contacts.project(_contact_source, _source, _route_id, size)
 	projected.emit(_payload.duplicate(true))
 	queue_redraw()
 
@@ -61,6 +68,7 @@ func _draw() -> void:
 		draw_string(font, marker.pixel + Vector2(6, 15), "/".join(numbers), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, teal)
 	draw_circle(_payload.ship, 4.0, Color.WHITE)
 	draw_string(font, _payload.ship + Vector2(-13, -7), "S", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+	_draw_contacts()
 	var north: Vector2 = Vector2(size.x - 24.0, 16.0)
 	draw_line(north + Vector2(0, 20), north, Color.WHITE, 1.5)
 	draw_line(north, north + Vector2(-4, 7), Color.WHITE, 1.5)
@@ -72,6 +80,23 @@ func _draw() -> void:
 	for tip: Vector2 in [start, end]:
 		draw_line(tip - Vector2(0, 3), tip + Vector2(0, 3), Color.WHITE)
 	draw_string(font, start + Vector2(0, 17), "%s m" % str(_payload.ruler_m), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+
+
+func _draw_contacts() -> void:
+	var ink: Color = Color("ff9277")
+	for contact: Dictionary in _contacts_payload.get("contacts", []):
+		var start: Vector2 = contact.from
+		var end: Vector2 = contact.to
+		if contact.relation == "tangent":
+			draw_polyline(PackedVector2Array([start + Vector2(0, -5), start + Vector2(5, 0),
+				start + Vector2(0, 5), start + Vector2(-5, 0), start + Vector2(0, -5)]), ink, 2.0, true)
+		elif contact.point_symbol:
+			draw_circle(start, 3.5, ink)
+		else:
+			draw_dashed_line(start, end, ink, 4.0, 5.0, true, true)
+		for endpoint: Array in [[start, contact.start_clipped], [end, contact.end_clipped]]:
+			if endpoint[1]:
+				draw_rect(Rect2(endpoint[0] - Vector2(5, 5), Vector2(10, 10)), Color.WHITE, false, 1.5)
 
 
 func _background() -> StyleBoxFlat:

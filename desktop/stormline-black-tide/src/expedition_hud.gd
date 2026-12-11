@@ -6,6 +6,7 @@ signal requested(action: String, value: String)
 
 const RouteChart = preload("res://src/navigation_route_chart.gd")
 const RouteChartView = preload("res://src/navigation_route_chart_view.gd")
+const RouteChartContacts = preload("res://src/navigation_route_chart_contacts.gd")
 const Catalog = preload("res://src/expedition_catalog.gd")
 const State = preload("res://src/expedition_state.gd")
 const Damage = preload("res://src/damage_control.gd")
@@ -41,6 +42,7 @@ var _chart_view: RouteChartView
 var _chart_popup: PopupMenu
 var _chart_selector: OptionButton
 var _chart_legend: Label
+var _chart_contacts_text: Label
 var _view: Dictionary = {}
 var _buttons: Dictionary = {}
 var _focus_first := ""
@@ -100,7 +102,7 @@ func present(view: Dictionary) -> void:
 		_inspection_open = false
 	_chart_context = context if inspectable else null
 	_view = view.duplicate()
-	for field: String in ["navigation_inspection", "navigation_route_preview", "navigation_reef_passages", "navigation_route_comparison", "navigation_route_chart"]:
+	for field: String in ["navigation_inspection", "navigation_route_preview", "navigation_reef_passages", "navigation_route_comparison", "navigation_route_chart", "navigation_route_chart_contacts"]:
 		var reading: Variant = view.get(field)
 		_view[field] = reading.duplicate(true) if inspectable and reading is Dictionary else {}
 	# Retain the parallel records/trends as one isolated presentation snapshot.
@@ -582,10 +584,12 @@ func _invalidate_chart_view() -> void:
 	_chart_view = null
 	_chart_selector = null
 	_chart_legend = null
+	_chart_contacts_text = null
 
 
 func _clear_chart() -> void:
 	_view.erase("navigation_route_chart")
+	_view.erase("navigation_route_chart_contacts")
 	_invalidate_chart_view()
 	_chart_id = ""
 	_chart_initialized = false
@@ -641,8 +645,10 @@ func _build_route_chart(body: VBoxContainer) -> void:
 	_chart_view.custom_minimum_size = Vector2(0, 260)
 	_chart_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.add_child(_chart_view)
+	_chart_contacts_text = _label(panel, "", 17)
+	_chart_contacts_text.name = "RouteChartContactsText"
 	_chart_view.projected.connect(_chart_projected)
-	_chart_view.configure(source, _chart_id)
+	_chart_view.configure(source, _chart_id, _view.get("navigation_route_chart_contacts", {}))
 
 
 func _chart_selected(index: int) -> void:
@@ -654,7 +660,7 @@ func _chart_selected(index: int) -> void:
 		return
 	_chart_id = identity
 	_chart_initialized = true
-	_chart_view.configure(_view.get("navigation_route_chart", {}), _chart_id)
+	_chart_view.configure(_view.get("navigation_route_chart", {}), _chart_id, _view.get("navigation_route_chart_contacts", {}))
 
 
 func _chart_projected(payload: Dictionary) -> void:
@@ -665,6 +671,11 @@ func _chart_projected(payload: Dictionary) -> void:
 		text += "\n" + String(payload.get("text", "公开航线示意图不可用"))
 	if _chart_legend.text != text:
 		_chart_legend.text = text
+	if is_instance_valid(_chart_contacts_text):
+		var contacts: Dictionary = _chart_view.get("_contacts_payload")
+		var detail: String = String(contacts.get("text", "图示逐礁接触不可用"))
+		if _chart_contacts_text.text != detail:
+			_chart_contacts_text.text = detail
 
 
 func _build_paused(body: VBoxContainer, actions: HBoxContainer) -> void:
