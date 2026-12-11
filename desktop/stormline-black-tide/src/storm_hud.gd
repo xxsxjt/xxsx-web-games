@@ -104,6 +104,7 @@ var _navigation_detail: Label
 var _navigation_leg: Label
 var _navigation_approach: Label
 var _navigation_motion: Label
+var _navigation_clearance: Label
 var _navigation_note: Label
 var _navigation_fitting := false
 var _navigation_pick: OptionButton
@@ -174,6 +175,9 @@ func present(view: Dictionary) -> void:
 	if not is_node_ready():
 		return
 	var screen := String(view.get("screen", "briefing"))
+	_navigation_clearance.visible = bool(view.get("expedition_ui", false)) and screen in ["running", "paused"] and view.has("navigation_clearance")
+	var clearance: Dictionary = _dictionary(view.get("navigation_clearance", {}))
+	_navigation_clearance.text = String(clearance.get("text", "航点直连几何 · 公开几何不可用")) if _navigation_clearance.visible else ""
 	if not bool(view.get("expedition_ui", false)) or screen not in ["running", "paused"]:
 		_navigation_motion.text = ""
 		_navigation_motion.hide()
@@ -353,6 +357,8 @@ func _build_live() -> void:
 	_navigation_motion = _label(nav, "", 16, TEAL, true)
 	_navigation_motion.hide()
 	_navigation_note = _label(nav, "参考环≠拖缆／安全走廊 · 手动驾驶", 16, DIM, true)
+	_navigation_clearance = _label(nav, "", 16, TEAL, true)
+	_navigation_clearance.hide()
 	_segment_panel = _panel(_live, true)
 	_segment_panel.anchor_left = 0.5
 	_segment_panel.anchor_right = 0.5
@@ -371,6 +377,9 @@ func _build_live() -> void:
 	_segment_panel.hide()
 	_navigation_panel.resized.connect(_fit_navigation_cards)
 	_segment_panel.resized.connect(_fit_navigation_cards)
+	# Wrapped text can lower its minimum height after the containers settle.
+	_navigation_panel.minimum_size_changed.connect(_fit_navigation_cards)
+	_segment_panel.minimum_size_changed.connect(_fit_navigation_cards)
 	_live.resized.connect(_fit_navigation_cards)
 
 
