@@ -173,7 +173,7 @@ func _review69() -> void:
 			review._reconcile_terminal(terminal)
 			review.observe(_terminal69(time + 1.0, phase))
 			_assert69(var_to_bytes(review.view()) == frozen and var_to_bytes(terminal) == source, "finished review and input bytes immutable")
-	# Same-tick event rules are retained, including truthful rejection of conflicting IDs.
+	# Stage75: a newer terminal identity is a distinct same-time observation.
 	for conflict: bool in [false, true]:
 		var review := Review69.new()
 		review.begin(_sample69(0.0))
@@ -185,7 +185,7 @@ func _review69() -> void:
 		terminal.event_id = 3 if conflict else 2
 		review._reconcile_terminal(terminal)
 		_assert69(review.view().counts == {"scan_locked": 1, "docked": 1}, "reconciliation preserves retained events and adds only terminal")
-		_assert69(review.view().replay.status == ("invalid" if conflict else "verified"), "existing same-tick ID validation is never relaxed")
+		_assert69(review.view().replay.status == "verified", "same or newer terminal identity retains valid same-time evidence")
 
 
 func _rejections69() -> void:

@@ -200,7 +200,7 @@ static func replay(data: Variant) -> Dictionary:
 	var encoded := PackedStringArray()
 	var previous_time: Variant = null
 	var previous_kind := -1
-	var previous_id := ""
+	var previous_id: Variant = null
 	for entry: Variant in ledger:
 		if not entry is Dictionary:
 			return _replay_result("invalid", "event_type")
@@ -241,8 +241,7 @@ static func replay(data: Variant) -> Dictionary:
 			return _replay_result("invalid", "event_id")
 		if entry.evidence == "event_id" and event_id == null:
 			return _replay_result("invalid", "event_id")
-		var id_token := _replay_scalar(event_id)
-		var order_reason: String = _replay_order_reason(time, kind, id_token, previous_time, previous_kind, previous_id)
+		var order_reason: String = _replay_order_reason(time, kind, event_id, previous_time, previous_kind, previous_id)
 		if not order_reason.is_empty():
 			return _replay_result("invalid", order_reason)
 		var event := {"kind": entry.kind, "time": time, "label": entry.label,
@@ -254,7 +253,7 @@ static func replay(data: Variant) -> Dictionary:
 		events.append(event)
 		previous_time = time
 		previous_kind = kind
-		previous_id = id_token
+		previous_id = event_id
 	var payload := "{\"schema\":" + JSON.stringify(REPLAY_SCHEMA) + ",\"events\":[" + ",".join(encoded) + "]}"
 	var result := _replay_result("empty" if events.is_empty() else "verified", "")
 	result.events = events
@@ -265,8 +264,8 @@ static func replay(data: Variant) -> Dictionary:
 	return result
 
 
-static func _replay_order_reason(time: Variant, kind: int, id_token: String,
-		previous_time: Variant, previous_kind: int, previous_id: String) -> String:
+static func _replay_order_reason(time: Variant, kind: int, event_id: Variant,
+		previous_time: Variant, previous_kind: int, previous_id: Variant) -> String:
 	if previous_time == null:
 		return ""
 	var previous_name: String = KINDS[previous_kind]
@@ -274,8 +273,13 @@ static func _replay_order_reason(time: Variant, kind: int, id_token: String,
 		return "chronology"
 	if time == previous_time:
 		var kind_name: String = KINDS[kind]
+		# A newer notification starts another observation group at the same clock
+		# value. Keep insertion order; KINDS orders edges only within one identity.
+		if _replay_scalar(event_id) != _replay_scalar(previous_id):
+			return "" if _replay_number(event_id) and _replay_number(previous_id) \
+				and event_id > previous_id else "same_tick"
 		# KINDS defines presentation order; exclusions concern only this adjacent pair.
-		if kind <= previous_kind or id_token != previous_id \
+		if kind <= previous_kind \
 				or (previous_name == "tug_collision" and kind_name == "cargo_collision") \
 				or (previous_name == "overload" and kind_name == "rated"):
 			return "same_tick"

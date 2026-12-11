@@ -49,8 +49,9 @@ class SmokeExportTests(unittest.TestCase):
 
     def test_only_headless_probe_is_launched_with_isolated_profile(self):
         # The regression runner intentionally places TEMP inside source/build.
-        # Use an isolated sibling so the real source-tree guard stays enabled.
-        with tempfile.TemporaryDirectory(prefix="stormline-probe-test-", dir=PROJECT_ROOT.parent) as directory:
+        # Use system /tmp where available; keep the source-tree guard enabled
+        # without requiring access to the project's parent in isolated workers.
+        with tempfile.TemporaryDirectory(prefix="stormline-probe-test-", dir="/tmp" if Path("/tmp").is_dir() else PROJECT_ROOT.parent) as directory:
             root = Path(directory)
             release = root / "release"
             release.mkdir()

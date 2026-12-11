@@ -113,7 +113,7 @@ func _chronology_and_identity() -> void:
 	_representations([_event("scan_locked", 1, 7), _event("tow_attached", 1, 7.0)], "same_tick", "int then float ID identity")
 	_representations([_event("scan_locked", 1, 7.0), _event("tow_attached", 1, 7)], "same_tick", "float then int ID identity")
 	_representations([_event("scan_locked", 1, 7.0), _event("tow_attached", 1, 7.0)], "", "matching float ID representations")
-	_representations([_event("scan_locked", 1, 7), _event("tow_attached", 1, 8)], "same_tick", "distinct numeric IDs")
+	_representations([_event("scan_locked", 1, 7), _event("tow_attached", 1, 8)], "", "newer distinct ID starts another same-time observation")
 	_representations([_event("scan_locked", 1, null), _event("tow_attached", 1, 7)], "same_tick", "null and numeric IDs differ")
 	_representations([_event("scan_locked", 1, null), _event("tow_attached", 1, null)], "", "matching optional null IDs")
 	_representations([_event("scan_locked", 1, 7), _event("tow_attached", 2, 7.0)], "", "ID representation may change on later tick")
