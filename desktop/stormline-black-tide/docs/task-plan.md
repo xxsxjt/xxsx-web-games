@@ -480,3 +480,11 @@
 - **测试与保留。** 新纯公开API套件覆盖int64最大／溢出／长串／非规范suffix、重排／消失、前后坏项／重复、半径规范化、Unicode、披露／非危险联系人、输入／结果所有权。122个原测试逐字节保留，历史docs不改、计划只追加。实际runner原109套止于Stage89，末尾补登已有Stage90／91四套并仅一次追加Stage92为114唯一脚本／116配置检查，原109顺序及runner其他字节保持。
 - **实际focused。** 官方4.3／headless／Dummy，原runner同次未改Stage91应用1219、新Stage92纯规则1365，各零失败／引擎诊断、退出0；只计本次2584定向断言。stdout／engine及summary均读回passed=true、full_regression=false、sources_unchanged=true、unexpected_player_files=[]。精确命令与排除交付的runtime证据见 docs/stage-92-radar-selection-validation-stabilization.md；六个允许文本UTF-8 LF无隐形格式水印。
 - **待验。** 供应方Stage91的111/111套、206407断言仅是提供的发布基线，不是Stage92执行／远端读回。短会话未跑完整默认回归，实际全量总数未测；门禁仍须独立单次>=206407且不低于更高已验证基线，保留全部旧套件、零失败／诊断，不拼接定向或历史。未GUI／主场景实例／桌面渲染验收／真人试玩／导出／网页构建／Git／父目录／远端同步或发布，不宣称完整阶段验收。
+
+
+## 阶段 93 / v0.2.56：选中危险圈即时运动读数
+
+- **feature。** 新增无状态纯helper，先复用HazardBoundary验证已解析联系人与几何，再读取有限Vector2当前地速；scalar先转float再相减、缩放hypot、向心负／离心正、切向非负，无epsilon或历史。圆心两项null（含零半径），失败精确unavailable；微小非零保留方向，极大有限值有界科学计数，Unicode tooltip完整。无预测／碰撞／流场归因。
+- **接入与保留。** 现有picker横行原生“运动”toggle默认关，复用原Label，是否占行仍由原边界有效性决定且只扣一次24px。HUD原样传实际velocity，不补零／旧值，坏地速清旧速度；旧仪表局部类型保护不传给新helper。清除／非危险／失效／旧上下文复位，唯一身份重排与暂停保留；原selector／picker／boundary／navigation_motion、模拟／经济／v1及全部123旧测试逐字节保持。114原注册原序保留，仅末尾两新入口；历史docs不改，计划只追加。实际project版本0.2.55修正为0.2.56。
+- **实际focused。** 官方4.3 headless／Dummy，原runner同次两新入口：纯335、应用1435，共1770断言，各退出0、零失败／引擎诊断；summary／stdout／engine均读回passed=true、full_regression=false、sources_unchanged=true、unexpected_player_files=[]。覆盖真实HUD／Radar／原生信号、四分辨率／三快玩与远征headless几何、旧／显式损管v1 JSON及对象不变；不等于桌面视觉或真人验收。精确命令与排除交付的runtime证据见 docs/stage-93-selected-hazard-motion.md。
+- **待验。** 供应方Stage92发布回执116/116、210137断言是提供的基线，非本轮执行。短会话未运行完整默认回归，完整实际总数未测；正式验收仍需单次默认全部套件实际>=210137且不低于更高已验证基线，零失败／诊断／意外玩家档，不拼接定向或历史数。未GUI／主场景实例／真人／桌面验收／PCK／EXE／ZIP／网页构建／Git／父目录／远端同步或发布，不宣称完整阶段验收。

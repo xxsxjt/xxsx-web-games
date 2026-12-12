@@ -60,6 +60,7 @@ var _warning: Label
 var _radar: Radar
 var _contact_pick: OptionButton
 var _contact_clear: Button
+var _hazard_motion: Button
 var _hazard_boundary: Label
 var _radar_chart_height: float = 238.0
 var _contact_rows: Array[Dictionary] = []
@@ -303,6 +304,15 @@ func _build_live() -> void:
 	_contact_pick.custom_minimum_size = Vector2(0, 32)
 	contact_row.add_child(_contact_pick)
 	_contact_clear = _button(contact_row, "清除", func() -> void: _radar.select_contact(""), false, Vector2(58, 32))
+	_hazard_motion = Button.new()
+	_hazard_motion.text = "运动"
+	_hazard_motion.toggle_mode = true
+	_hazard_motion.disabled = true
+	_hazard_motion.focus_mode = Control.FOCUS_NONE
+	_hazard_motion.custom_minimum_size = Vector2(42, 32)
+	_hazard_motion.add_theme_font_size_override("font_size", 12)
+	contact_row.add_child(_hazard_motion)
+	_hazard_motion.toggled.connect(func(_enabled: bool) -> void: _refresh_contact_picker())
 	_hazard_boundary = _label(chart_box, "", 10, DIM)
 	_hazard_boundary.custom_minimum_size.y = HAZARD_BOUNDARY_ROW_BUDGET - 6.0
 	_hazard_boundary.clip_text = true
@@ -467,7 +477,10 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 	var position: Vector2 = view.get("position", Vector2.ZERO)
 	var harbor: Vector2 = view.get("harbor", contract.get("harbor", position))
 	var wind: Vector2 = view.get("wind", Vector2.ZERO)
-	var velocity: Vector2 = view.get("velocity", Vector2.ZERO)
+	# Legacy gauges need a vector; radar motion consumes the raw field separately.
+	var velocity: Vector2 = view.get("velocity") if view.get("velocity") is Vector2 else Vector2.ZERO
+	if not velocity.is_finite():
+		velocity = Vector2.ZERO
 	var home_distance := float(view.get("home_distance", position.distance_to(harbor)))
 	var heading := float(view.get("heading", 0.0))
 	_mission.text = String(expedition.get("name", contract.get("name", "黑潮回收")))
@@ -541,6 +554,8 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 	_radar_chart_height = radar_height - (44.0 if in_expedition else 0.0) - (38.0 if cross_current or in_expedition else 0.0)
 
 	var radar_view := {"position": position, "heading": heading, "wind": wind, "scanned": scanned, "tow_attached": towing}
+	if view.has("velocity"):
+		radar_view["velocity"] = view.get("velocity")
 	if not disclosure_valid:
 		radar_view["scanned"] = view.get("scanned", false)
 		radar_view["target_visible"] = view.get("target_visible", true)
@@ -626,8 +641,12 @@ func _refresh_contact_picker() -> void:
 	_contact_pick.select(selected) # Native programmatic select emits no item_selected.
 	_contact_pick.tooltip_text = String(result.text) if result.status == "valid" else "选择公开接触"
 	var boundary: Dictionary = _radar.hazard_boundary_readout()
-	_hazard_boundary.text = String(boundary.text) if boundary.status == "valid" else ""
-	_hazard_boundary.tooltip_text = String(boundary.tooltip) if boundary.status == "valid" else ""
+	_hazard_motion.disabled = boundary.status != "valid"
+	if _hazard_motion.disabled:
+		_hazard_motion.set_pressed_no_signal(false)
+	var caption: Dictionary = _radar.hazard_motion_readout() if _hazard_motion.button_pressed else boundary
+	_hazard_boundary.text = String(caption.text) if boundary.status == "valid" else ""
+	_hazard_boundary.tooltip_text = String(caption.get("tooltip", "")) if boundary.status == "valid" else ""
 	# Empty captions consume no chart space; a valid caption borrows exactly its
 	# row and gap from the radar, keeping the enclosing card's height unchanged.
 	_hazard_boundary.set_as_top_level(boundary.status != "valid")
@@ -712,7 +731,10 @@ func _present_segments(view: Dictionary, in_expedition: bool) -> void:
 
 func _patch_guidance(view: Dictionary, damage: Dictionary) -> String:
 	var blocked := PackedStringArray()
-	var velocity: Vector2 = view.get("velocity", Vector2.ZERO)
+	# Legacy gauges need a vector; radar motion consumes the raw field separately.
+	var velocity: Vector2 = view.get("velocity") if view.get("velocity") is Vector2 else Vector2.ZERO
+	if not velocity.is_finite():
+		velocity = Vector2.ZERO
 	if String(view.get("screen", "running")) == "paused":
 		blocked.append("部署已暂停")
 	if velocity.length() >= Damage.PATCH_SPEED:
@@ -802,7 +824,10 @@ func _interaction_guidance(view: Dictionary, contract: Dictionary) -> String:
 	if view.has("return_commitment"):
 		return String(view.objective)
 	var phase := String(view.get("phase", "approach"))
-	var velocity: Vector2 = view.get("velocity", Vector2.ZERO)
+	# Legacy gauges need a vector; radar motion consumes the raw field separately.
+	var velocity: Vector2 = view.get("velocity") if view.get("velocity") is Vector2 else Vector2.ZERO
+	if not velocity.is_finite():
+		velocity = Vector2.ZERO
 	var speed := velocity.length()
 	# Outfitting changes scan progress and rated force, not the shared scan,
 	# attach or docking gates. Use the same constants as both modes in StormSim.

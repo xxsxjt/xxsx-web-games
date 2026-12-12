@@ -90,6 +90,8 @@ SCRIPT_SUITES = (
     "stage91_hazard_boundary_clearance",
     "stage91_hazard_boundary_clearance_app",
     "stage92_radar_selection_validation",
+    "stage93_hazard_motion",
+    "stage93_hazard_motion_app",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 
