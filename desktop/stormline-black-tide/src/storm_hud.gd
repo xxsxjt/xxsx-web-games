@@ -14,6 +14,7 @@ signal segment_requested(action: String)
 
 const Radar = preload("res://src/radar.gd")
 const ContactReadout = preload("res://src/radar_contact_readout.gd")
+const ContactPicker = preload("res://src/radar_contact_picker.gd")
 const Sim = preload("res://src/storm_sim.gd")
 const Catalog = preload("res://src/expedition_catalog.gd")
 const Damage = preload("res://src/damage_control.gd")
@@ -56,6 +57,14 @@ var _objective: Label
 var _notice: Label
 var _warning: Label
 var _radar: Radar
+var _contact_pick: OptionButton
+var _contact_clear: Button
+var _contact_rows: Array[Dictionary] = []
+var _contact_picker_callback: Callable
+var _radar_context_live: bool = false
+var _radar_context_key: Array = []
+var _radar_context_time: float = -1.0
+var _radar_context_scanned: bool = false
 var _ranges: Label
 var _dock: PanelContainer
 var _dock_progress: Label
@@ -176,8 +185,7 @@ func present(view: Dictionary) -> void:
 	if not is_node_ready():
 		return
 	var screen := String(view.get("screen", "briefing"))
-	if screen not in ["running", "paused"] or view.get("phase") in ["success", "failed"]:
-		_radar.set_snapshot({})
+	_present_contact_context(view, screen)
 	_navigation_clearance.visible = bool(view.get("expedition_ui", false)) and screen in ["running", "paused"] and view.has("navigation_clearance")
 	var clearance: Dictionary = _dictionary(view.get("navigation_clearance", {}))
 	_navigation_clearance.text = String(clearance.get("text", "航点直连几何 · 公开几何不可用")) if _navigation_clearance.visible else ""
@@ -281,7 +289,20 @@ func _build_live() -> void:
 	var chart_name := _label(chart_head, "海图 / 北向上", 20, TEAL)
 	chart_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(chart_head, "暂停", func() -> void: pause_requested.emit(), false, Vector2(70, 38))
+	var contact_row := _row(chart_box, 6)
+	_contact_pick = OptionButton.new()
+	_contact_pick.focus_mode = Control.FOCUS_NONE
+	_contact_pick.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_contact_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_contact_pick.fit_to_longest_item = false
+	_contact_pick.clip_text = true
+	_contact_pick.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_contact_pick.custom_minimum_size = Vector2(0, 32)
+	contact_row.add_child(_contact_pick)
+	_contact_clear = _button(contact_row, "清除", func() -> void: _radar.select_contact(""), false, Vector2(58, 32))
 	_radar = Radar.new()
+	_radar.contact_changed.connect(_refresh_contact_picker)
+	_contact_pick.get_popup().popup_hide.connect(func() -> void: _refresh_contact_picker.call_deferred())
 	_radar.custom_minimum_size = Vector2(0, 238)
 	chart_box.add_child(_radar)
 	var legend := GridContainer.new()
@@ -505,9 +526,9 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 	_ranges.text = "%s   /   港距 %.0f m" % [contact, home_distance]
 	var cross_current := String(view.get("contract_id", contract.get("id", ""))) == "cross-current"
 	# Reserve room for the expedition helm's energy and loadout rows, as well
-	# as the cross-current chart rows; legacy charts keep their dimensions.
+	# as the cross-current chart rows; legacy quickplay keeps its 238px radar.
 	var radar_height := 194.0 if cross_current else 238.0
-	_radar.custom_minimum_size.y = radar_height - (44.0 if in_expedition else 0.0)
+	_radar.custom_minimum_size.y = radar_height - (44.0 if in_expedition else 0.0) - (38.0 if cross_current or in_expedition else 0.0)
 
 	var radar_view := {"position": position, "heading": heading, "wind": wind, "scanned": scanned, "tow_attached": towing}
 	if not disclosure_valid:
@@ -538,8 +559,69 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 	if scanned and view.get("cargo_position") is Vector2:
 		radar_view["cargo_position"] = view.get("cargo_position")
 		radar_view["target_visible"] = view.get("target_visible", true)
-	_radar.set_snapshot(radar_view)
+	if _radar_context_live:
+		_radar.set_snapshot(radar_view)
 	_present_dock(view, towing and scanned, harbor, float(view.get("harbor_radius", contract.get("harbor_radius", 0.0))), position, velocity)
+
+
+## Observe existing HUD lifecycle fields only; pause is the same voyage context.
+func _present_contact_context(view: Dictionary, screen: String) -> void:
+	var live: bool = screen in ["running", "paused"] and view.get("phase") not in ["success", "failed"]
+	var key: Array = [view.get("contract_id", _contract_id), view.get("expedition_token"), view.get("offer_id"), view.get("expedition_ui", false)]
+	var raw_time: Variant = view.get("time")
+	var time: float = float(raw_time) if (raw_time is float or raw_time is int) and is_finite(float(raw_time)) else -1.0
+	var scanned: bool = view.get("scanned", false) is bool and view.get("scanned", false)
+	var restart: bool = time >= 0.0 and _radar_context_time >= 0.0 and time < _radar_context_time
+	restart = restart or (_radar_context_scanned and not scanned and ContactReadout.disclosure_valid(view))
+	if live != _radar_context_live or key != _radar_context_key or (live and restart):
+		_contact_pick.get_popup().hide()
+		if _contact_picker_callback.is_valid():
+			_contact_pick.item_selected.disconnect(_contact_picker_callback)
+		_contact_picker_callback = Callable()
+		_contact_rows.clear()
+		_contact_pick.clear()
+		_radar.reset_contact_context()
+	_radar_context_live = live
+	_radar_context_key = key.duplicate(true)
+	_radar_context_time = time if live else -1.0
+	_radar_context_scanned = scanned if live else false
+
+
+func _refresh_contact_picker() -> void:
+	# Popup rows remain frozen until dismissal, even as snapshots reorder contacts.
+	var available: Array[Dictionary] = _radar.contact_choices()
+	# Invalid disclosure or a direct radar reset must dismiss the old popup too.
+	if _contact_pick.get_popup().visible and ContactPicker.popup_invalidated(available, _contact_rows):
+		_contact_pick.get_popup().hide()
+	var rows: Array[Dictionary] = ContactPicker.rows_for_refresh(available, _contact_rows, _contact_pick.get_popup().visible)
+	if rows != _contact_rows or not _contact_picker_callback.is_valid():
+		if _contact_picker_callback.is_valid():
+			_contact_pick.item_selected.disconnect(_contact_picker_callback)
+		_contact_rows = rows.duplicate(true)
+		_contact_pick.clear()
+		_contact_pick.add_item("选择接触")
+		_contact_pick.set_item_disabled(0, true)
+		for row: Dictionary in rows:
+			_contact_pick.add_item(row.label)
+			_contact_pick.get_popup().set_item_tooltip(_contact_pick.item_count - 1, row.label)
+		# Bind a private copy: queued callbacks never reinterpret an old row index.
+		_contact_picker_callback = _contact_picker_selected.bind(rows.duplicate(true))
+		_contact_pick.item_selected.connect(_contact_picker_callback)
+	_contact_pick.disabled = rows.is_empty()
+	var result: Dictionary = _radar.contact_readout()
+	var selected: int = 0
+	for index: int in range(rows.size()):
+		if _radar.contact_handle_selected(rows[index].handle):
+			selected = index + 1
+	_contact_pick.select(selected) # Native programmatic select emits no item_selected.
+	_contact_pick.tooltip_text = String(result.text) if result.status == "valid" else "选择公开接触"
+
+
+func _contact_picker_selected(index: int, rows: Array[Dictionary]) -> void:
+	var handle: Dictionary = ContactPicker.handle_at(rows, index)
+	if not handle.is_empty():
+		_radar.select_contact_handle(handle)
+	_refresh_contact_picker()
 
 
 ## Optional readouts follow the absent-block lifecycle: hide just that row.

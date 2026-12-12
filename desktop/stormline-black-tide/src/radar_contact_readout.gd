@@ -113,3 +113,62 @@ static func _hazard_identity(raw: Variant) -> Array:
 	if not (radius is int or radius is float) or not is_finite(float(radius)) or float(radius) < 0.0:
 		return []
 	return [raw.kind, raw.name, raw.position, float(radius)]
+
+
+## Detached projection: a probe reuses every selector rejection rule.
+## Hazard handles contain scalar identity copies, never remembered array slots.
+static func choices(value: Dictionary) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if not disclosure_valid(value):
+		return rows
+	var ids: Array[String] = ["harbor", "cargo" if value.get("scanned", false) else "beacon"]
+	var hazards: Variant = value.get("hazards")
+	if hazards is Array:
+		for index: int in range(hazards.size()):
+			ids.append("hazard:%d" % index)
+	var probe: RefCounted = load("res://src/radar_contact_readout.gd").new()
+	for id: String in ids:
+		var result: Dictionary = probe.select(value, id)
+		if result.status != "valid":
+			continue
+		var handle: Dictionary = {"id": id}
+		var label: String = result.name
+		if id.begins_with("hazard:"):
+			var index: int = id.trim_prefix("hazard:").to_int()
+			handle = {"id": "hazard", "identity": _hazard_identity(hazards[index])}
+			label = "%d · %s" % [index + 1, result.name]
+		rows.append({"label": label, "handle": handle})
+	return rows
+
+
+## Resolve against NOW, including the selector's whole-list malformed policy.
+static func resolve_handle(value: Dictionary, handle: Dictionary) -> String:
+	if not disclosure_valid(value) or not handle.get("id") is String:
+		return ""
+	var id: String = handle.id
+	if id == "hazard":
+		var tuple: Variant = handle.get("identity")
+		if not tuple is Array or tuple.size() != 4:
+			return ""
+		var identity: Array = _hazard_identity({"kind": tuple[0], "name": tuple[1], "position": tuple[2], "radius": tuple[3]})
+		if identity.is_empty():
+			return ""
+		var hazards: Variant = value.get("hazards")
+		if not hazards is Array:
+			return ""
+		var found: int = -1
+		for index: int in range(hazards.size()):
+			var candidate: Array = _hazard_identity(hazards[index])
+			if candidate.is_empty():
+				return ""
+			if candidate == identity:
+				if found != -1:
+					return ""
+				found = index
+		if found == -1:
+			return ""
+		id = "hazard:%d" % found
+	elif id not in ["harbor", "beacon", "cargo"]:
+		return ""
+	var probe: RefCounted = load("res://src/radar_contact_readout.gd").new()
+	return id if probe.select(value, id).status == "valid" else ""

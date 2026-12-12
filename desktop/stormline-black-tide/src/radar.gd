@@ -1,6 +1,8 @@
 class_name StormRadar
 extends Control
 
+signal contact_changed
+
 const ContactReadout = preload("res://src/radar_contact_readout.gd")
 
 const GRID := Color(0.33, 0.70, 0.77, 0.24)
@@ -19,16 +21,21 @@ var world_radius := 118.0
 var _snapshot: Dictionary = {}
 var _contact_readout = ContactReadout.new()
 var _readout_requested: bool = false
+var _contact_context: int = 0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	clip_contents = true
 
 func set_snapshot(value: Dictionary) -> void:
+	if value.is_empty():
+		reset_contact_context()
+		return
 	_snapshot = value.duplicate(true)
 	var result: Dictionary = contact_readout()
 	tooltip_text = String(result.text) if _readout_requested else ""
 	queue_redraw()
+	contact_changed.emit()
 
 
 func select_contact(id: String) -> Dictionary:
@@ -36,11 +43,62 @@ func select_contact(id: String) -> Dictionary:
 	var result: Dictionary = _contact_readout.select(_snapshot, id)
 	tooltip_text = String(result.text)
 	queue_redraw()
+	contact_changed.emit()
 	return result
 
 
 func contact_readout() -> Dictionary:
 	return _contact_readout.readout(_snapshot)
+
+
+## Read-only choices from this radar's deep-owned snapshot, with detached handles.
+func contact_choices() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = ContactReadout.choices(_snapshot)
+	for row: Dictionary in rows:
+		row.handle["context"] = _contact_context
+	return rows
+
+
+func contact_handle_selected(handle: Dictionary) -> bool:
+	var result: Dictionary = contact_readout()
+	return handle.get("context") == _contact_context and result.status == "valid" and ContactReadout.resolve_handle(_snapshot, handle) == result.id
+
+
+func select_contact_handle(handle: Dictionary) -> Dictionary:
+	# A callback from an old voyage must not clear a newer valid selection.
+	if not handle.get("context") is int or handle.context != _contact_context:
+		return ContactReadout.unavailable()
+	return select_contact(ContactReadout.resolve_handle(_snapshot, handle))
+
+
+func reset_contact_context() -> void:
+	_contact_context += 1
+	_snapshot = {}
+	_contact_readout.clear()
+	_readout_requested = false
+	tooltip_text = ""
+	queue_redraw()
+	contact_changed.emit()
+
+
+## Position follows the corresponding EXISTING marker, including cargo clipping.
+## Harbor, beacon and hazards use their actual linear chart position, not an edge proxy.
+func selection_outline() -> Dictionary:
+	var result: Dictionary = contact_readout()
+	if result.status != "valid":
+		return {"visible": false}
+	var view: Dictionary = projection()
+	var chart: Dictionary = view.chart
+	if float(chart.radius) < 18.0:
+		return {"visible": false}
+	var at: Vector2 = Vector2(chart.center) + (Vector2(result.position) - Vector2(chart.origin)) * float(chart.scale)
+	if result.id == "cargo":
+		if view.cargo.is_empty():
+			return {"visible": false}
+		at = view.cargo.plotted
+	if not Rect2(Vector2.ZERO, size).has_point(at):
+		return {"visible": false}
+	return {"visible": true, "position": at}
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -254,6 +312,9 @@ func _draw() -> void:
 		var side := Vector2(-forward.y, forward.x)
 		var ship := PackedVector2Array([tug_mark + forward * 9.0, tug_mark - forward * 5.0 + side * 5.0, tug_mark - forward * 2.0, tug_mark - forward * 5.0 - side * 5.0])
 		draw_colored_polygon(ship, TUG)
+	var outline: Dictionary = selection_outline()
+	if outline.visible:
+		draw_rect(Rect2(Vector2(outline.position) - Vector2(9, 9), Vector2(18, 18)), Color("c8d4da"), false, 1.0, true)
 	_draw_wind(_snapshot.get("wind", Vector2.ZERO))
 	_draw_edge_readouts(view.edge_readouts, center)
 	_draw_survey_status(view.survey)
