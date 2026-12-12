@@ -50,12 +50,11 @@ func observe(records: Variant, ordered_series: bool = false) -> Array[Dictionary
 				reference_previous = {}
 			continue
 		var previous: Dictionary = reference_previous if ordered_series else _previous.get(point.sequence, {})
-		if not previous.is_empty() and previous.identity == point.identity:
-			var invalid_order: bool = ordered_series and (point.sequence < previous.sequence or (point.sequence == previous.sequence and point.time > previous.time))
-			if point.time < previous.time or (point.time == previous.time and point.position != previous.position) or invalid_order:
-				if ordered_series:
-					reference_previous = {}
-				continue
+		var reason: String = _classify_transition(previous, point, ordered_series)
+		if reason in ["time_regression", "conflicting_time", "invalid_sequence"]:
+			if ordered_series:
+				reference_previous = {}
+			continue
 		references.append(point)
 		if ordered_series:
 			reference_previous = point
@@ -67,17 +66,8 @@ func observe(records: Variant, ordered_series: bool = false) -> Array[Dictionary
 			trend.reason = "duplicate_id"
 		elif not point.is_empty():
 			var previous: Dictionary = series_previous if ordered_series else _previous.get(id, {})
-			if previous.is_empty() or previous.identity != point.identity:
-				trend.reason = "baseline"
-			elif point.time < previous.time:
-				trend.reason = "time_regression"
-			elif ordered_series and point.sequence < previous.sequence:
-				trend.reason = "invalid_sequence"
-			elif point.time == previous.time:
-				trend.reason = "duplicate" if point.position == previous.position else "conflicting_time"
-			elif ordered_series and point.sequence <= previous.sequence:
-				trend.reason = "invalid_sequence"
-			else:
+			trend.reason = _classify_transition(previous, point, ordered_series)
+			if trend.reason == "observed":
 				# Compute BEFORE replacing the retained observation.
 				trend = _compare(previous, point, references, counts)
 			# Only commit a baseline after the transition has been resolved.
@@ -91,6 +81,22 @@ func observe(records: Variant, ordered_series: bool = false) -> Array[Dictionary
 		result.append(trend)
 	_previous = next
 	return result.duplicate(true)
+
+
+## Classify normalized observations only. Each pass owns its advancement policy;
+## reference eligibility deliberately does not depend on later arithmetic.
+static func _classify_transition(previous: Dictionary, point: Dictionary, ordered_series: bool) -> String:
+	if previous.is_empty() or previous.identity != point.identity:
+		return "baseline"
+	if point.time < previous.time:
+		return "time_regression"
+	if ordered_series and point.sequence < previous.sequence:
+		return "invalid_sequence"
+	if point.time == previous.time:
+		return "duplicate" if point.position == previous.position else "conflicting_time"
+	if ordered_series and point.sequence <= previous.sequence:
+		return "invalid_sequence"
+	return "observed"
 
 
 static func _compare(previous: Dictionary, point: Dictionary, points: Array[Dictionary], counts: Dictionary) -> Dictionary:

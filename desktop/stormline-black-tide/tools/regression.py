@@ -82,6 +82,7 @@ SCRIPT_SUITES = (
     "stage86_navigation_route_contact_profile_app",
     "stage87_singleton_storm_trend",
     "stage87_singleton_storm_trend_app",
+    "stage88_storm_trend_transition",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 
