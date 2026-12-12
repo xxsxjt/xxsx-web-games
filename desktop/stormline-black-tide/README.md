@@ -1,6 +1,6 @@
 # 风暴线：黑潮回收 / Stormline: Black Tide
 
-当前开发版本：**0.2.57 / Stage 94**（选中危险圈60秒直航圈距预览，feature）。选中公开危险圈后，原生“直航”开关在保持当前地速、公开圆不动的60秒假设下显示最近圆心点时刻及有符号圈距；与原“运动”互斥，均关闭恢复原边界读数。沿用同一个Label和24px预算，缺失／坏地速明确不可用，不增加模拟／经济／v1字段。官方Godot4.3两新套件定向 **569 + 1573 = 2142断言**，零失败／引擎诊断、运行中源码不变、无意外玩家档。供应方Stage93 **118/118、211943断言**仅为保留基线；本轮完整默认回归未测，正式门禁仍须单次 **>=211943且不低于任何更高已验证基线**。未GUI／真人／桌面视觉验收／导出／远端同步。公式、命令、清单与边界见 [阶段记录](docs/stage-94-selected-hazard-course-preview.md)。
+当前开发版本：**0.2.58 / Stage 95**（雷达危险圈直航预览视觉加固，feature）。仅在原“直航”开启且当前地速非零时，以2px琥珀虚线连接当前船位与原60秒最近圆心点；tooltip明确“60秒直航假设”和最小有符号圈距。沿用原picker／互斥模式及24px预算，不改模拟、三快玩或v1档案。两个新套件定向验证见 [阶段记录](docs/stage-95-radar-hazard-course-preview-visual-hardening.md)。完整回归未运行；全量断言门禁保留 **>=214121，且不低于任何更高已验证基线**。未执行GUI／真人试玩／导出／远端同步。
 
 Stage 77 韧性雷达测绘叠层：部分测绘快照整块停用，原雷达区域区分无快照、数据不完整和可用，随当前航次更新与清理。范围、定向验证与待集成边界见 [阶段记录](docs/stage-77-resilient-radar-survey-overlay.md)。
 
@@ -16,6 +16,7 @@ Stage 74 暂停航点仪表：实际远征暂停时可点「查看航点仪表�
 
 ## 文档与证据
 
+- Stage 95 雷达直航预览虚线、假设与有符号圈距说明：[阶段记录](docs/stage-95-radar-hazard-course-preview-visual-hardening.md)
 - Stage 94 选中危险圈60秒直航圈距预览、互斥模式与定向证据：[阶段记录](docs/stage-94-selected-hazard-course-preview.md)
 - Stage 93 选中危险圈即时运动读数、原生切换与定向证据：[阶段记录](docs/stage-93-selected-hazard-motion.md)
 
@@ -82,7 +83,7 @@ python -B -X utf8 tools/regression.py --godot 'Godot_v4.3-stable_win64_console.e
 python -X utf8 tools/build_windows.py --godot 'Godot_v4.3-stable_win64_console.exe' --qa 'build/qa/<本次时间戳>/summary.json'
 ```
 
-当前配置114套 Godot 无窗口脚本，另有导入与 `smoke_tool`（Python 探针自测），共116项默认检查。Stage92发现本地runner原109注册止于Stage89；仅在末尾补登已存在的Stage90／91四套，再追加一次Stage92，保留原109套顺序与执行逻辑。检查列表以 `tools/regression.py` 的 `REQUIRED_CHECKS` 为准；配置数量与供应方111/111发布回执的口径分开，注册不等于本阶段全量实测。显式旧版本 oracle 对照另行运行、不要求普通源码检出带有历史夹具。规则夹具、模型输入旅程和正式场景/存储旅程分别登记。
+当前配置120套 Godot 无窗口脚本，另有导入与 `smoke_tool`（Python 探针自测），共122项默认检查。Stage95仅在原118套脚本末尾追加两个新入口，保留既有120项默认检查及原顺序／执行逻辑；检查列表以 `tools/regression.py` 的 `REQUIRED_CHECKS` 为准，注册不等于本阶段全量实测。全量断言门禁 **>=214121且不低于任何更高已验证基线**；本短会话仅运行Stage95两个定向套件。显式旧版本 oracle 对照另行运行、不要求普通源码检出带有历史夹具。规则夹具、模型输入旅程和正式场景/存储旅程分别登记。
 
 导出后可用官方 Godot 的隔离无窗口脚本仅加载 PCK 资源。当前探针只读十六个脚本（含复盘、远征、损管、导航、航段与上航参考）、入口 PackedScene 和模拟脚本的三合同常量；不实例化主场景或运行模拟器、游戏 EXE。用户目录和日志隔离；不播放音频、不截屏、不验证真实渲染/操控。强制资源清单与实际加载集合均检查，陈旧 manifest/probe 不能一起遗漏新依赖后仍通过。
 

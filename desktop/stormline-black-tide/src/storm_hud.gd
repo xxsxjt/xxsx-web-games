@@ -15,6 +15,7 @@ signal segment_requested(action: String)
 const Radar = preload("res://src/radar.gd")
 const ContactReadout = preload("res://src/radar_contact_readout.gd")
 const ContactPicker = preload("res://src/radar_contact_picker.gd")
+const HazardCoursePreview = preload("res://src/radar_hazard_course_preview.gd")
 const Sim = preload("res://src/storm_sim.gd")
 const Catalog = preload("res://src/expedition_catalog.gd")
 const Damage = preload("res://src/damage_control.gd")
@@ -674,6 +675,7 @@ func _refresh_contact_picker() -> void:
 		caption = _radar.hazard_motion_readout()
 	elif _hazard_course_preview.button_pressed:
 		caption = _radar.hazard_course_preview_readout()
+	HazardCoursePreview.add_trend_indicator_line(_radar, caption if _hazard_course_preview.button_pressed else {})
 	_hazard_boundary.text = String(caption.text) if boundary.status == "valid" else ""
 	_hazard_boundary.tooltip_text = String(caption.get("tooltip", "")) if boundary.status == "valid" else ""
 	# Empty captions consume no chart space; a valid caption borrows exactly its

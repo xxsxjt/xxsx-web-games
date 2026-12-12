@@ -497,3 +497,11 @@
 - **接线与保留。** Radar只传原contact_readout及自有深快照原始position／velocity。坏或缺失地速保留开关并清旧tooltip，恢复即刷新；重排与暂停保留，清除／非危险／失效／上下文边界无信号复位，旧回调拒绝。原selector／picker／boundary／Stage93 helper、模拟／经济／观察器／v1及全部既有测试不变，历史docs保留；116旧注册原序，末尾各增一次，共118脚本／120默认配置检查。
 - **实测。** 官方4.3 headless／Dummy、原runner隔离profile和显式.txt日志，两新套件最终同次569＋1573＝2142断言，0失败／0引擎诊断，源码运行中不变，无意外玩家档。覆盖独立字面几何、真实HUD／Radar／原生信号、四尺寸、三真实快玩与远征、旧／损管v1往返和快照不变。开发失败及修正、命令与清单见docs/stage-94-selected-hazard-course-preview.md；证据仅tools/runtime/stage94-hazard-course-preview/，不入交付。
 - **待验。** 提供Stage93基线118/118、211943断言仅为保留线；本轮未跑完整默认回归，完整实际总数未测，正式仍须独立单次>=211943且不低于更高已验证基线、零失败／诊断／意外档，不拼接focused或历史。未GUI／桌面视觉／真人／完整import／PCK／EXE／ZIP／网页／Git／父目录／远端同步或发布，不宣称完整阶段验收。
+
+
+## 阶段 95 / v0.2.58：雷达危险圈直航预览视觉加固（定向完成，完整回归未测）
+
+- **范围。** 仅原预览开启且有效地速非零时绘制2px／Color(1.0,0.8,0.0,0.7)虚线，连接当前船位与原60秒最近圆心点；tooltip明确“60秒直航假设”及最小有符号圈距。沿用原picker／互斥toggle／24px预算，不改几何、模拟、三快玩或v1。
+- **生命周期。** 雷达内存子节点复用、忽略鼠标、无scene owner；原投影标量裁剪后绘制，静止／关闭／失效／切模式／终局／上下文重置不留旧线，暂停冻结，无计时器或持久字段。
+- **实测。** 官方4.3 headless／Dummy两新套件最终同次1062＋1080＝2142断言，零失败／引擎诊断、运行中源码不变、无意外玩家档。真实HUD／Radar／原生picker，三合同×四尺寸×两布局；证据仅tools/runtime/stage95-radar-hazard-course-preview-visual-hardening/。
+- **保留与边界。** 旧测试逐文件SHA-256保持，原118脚本及import／smoke_tool共120项默认检查保留，追加两入口后为120脚本／122检查。完整QA未测，全量门禁>=214121且不低于更高已验证基线。无GUI／真人／导出／网页／Git／父目录访问或远端同步。详见docs/stage-95-radar-hazard-course-preview-visual-hardening.md；历史阶段正文保持。
