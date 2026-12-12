@@ -1,6 +1,8 @@
 class_name StormRadar
 extends Control
 
+const ContactReadout = preload("res://src/radar_contact_readout.gd")
+
 const GRID := Color(0.33, 0.70, 0.77, 0.24)
 const INK := Color("a8c8d6")
 const TUG := Color("9ff5f3")
@@ -15,14 +17,56 @@ const NAVIGATION := Color("e6e38d")
 
 var world_radius := 118.0
 var _snapshot: Dictionary = {}
+var _contact_readout = ContactReadout.new()
+var _readout_requested: bool = false
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_PASS
 	clip_contents = true
 
 func set_snapshot(value: Dictionary) -> void:
 	_snapshot = value.duplicate(true)
+	var result: Dictionary = contact_readout()
+	tooltip_text = String(result.text) if _readout_requested else ""
 	queue_redraw()
+
+
+func select_contact(id: String) -> Dictionary:
+	_readout_requested = true
+	var result: Dictionary = _contact_readout.select(_snapshot, id)
+	tooltip_text = String(result.text)
+	queue_redraw()
+	return result
+
+
+func contact_readout() -> Dictionary:
+	return _contact_readout.readout(_snapshot)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not event is InputEventMouseButton or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var selected: String = ""
+	if ContactReadout.disclosure_valid(_snapshot):
+		var ids: Array[String] = ["harbor", "beacon", "cargo"]
+		var hazards: Variant = _snapshot.get("hazards")
+		if hazards is Array:
+			for index: int in range(hazards.size()):
+				ids.append("hazard:%d" % index)
+		var chart: Dictionary = chart_geometry(_snapshot, size, world_radius)
+		var nearest: float = 14.0
+		var probe = ContactReadout.new()
+		for id: String in ids:
+			var candidate: Dictionary = probe.select(_snapshot, id)
+			if candidate.status != "valid":
+				continue
+			var plotted: Dictionary = project_contact(chart, candidate.position, candidate.position)
+			var distance: float = event.position.distance_to(plotted.plotted)
+			if distance < nearest:
+				nearest = distance
+				selected = id
+	select_contact(selected)
+	accept_event()
 
 
 ## Optional survey data is all-or-unavailable; never invent geometry or progress.
@@ -96,6 +140,7 @@ static func project_contact(chart: Dictionary, world: Vector2, range_origin: Vec
 
 
 static func project_snapshot(value: Dictionary, dimensions: Vector2, minimum_extent: float = 118.0) -> Dictionary:
+	var disclosure_valid: bool = ContactReadout.disclosure_valid(value)
 	var chart := chart_geometry(value, dimensions, minimum_extent)
 	var tug: Dictionary = {}
 	var cargo: Dictionary = {}
@@ -107,10 +152,10 @@ static func project_snapshot(value: Dictionary, dimensions: Vector2, minimum_ext
 			rows.append(_edge_caption("船", tug, "港距" if value.has("harbor") else "图心距"))
 	# Even a raw model snapshot may contain the unknown pod. It must not affect
 	# extent, contacts, bearings, range text or tow feedback before sonar lock.
-	if bool(value.get("scanned", false)) and value.get("cargo_position") is Vector2:
+	if disclosure_valid and value.get("scanned", false) and value.get("cargo_position") is Vector2:
 		var reference: Vector2 = value.get("position", chart.origin)
 		cargo = project_contact(chart, value.cargo_position, reference)
-		cargo["filled"] = bool(value.get("tow_attached", false)) or bool(value.get("target_visible", true))
+		cargo["filled"] = bool(value.get("tow_attached", false)) or value.get("target_visible", true)
 		if cargo.clipped:
 			rows.append(_edge_caption("舱" if cargo.filled else "舱迹", cargo, "船距" if not tug.is_empty() else "图心距"))
 	var solid_towline := bool(value.get("tow_attached", false)) and not tug.is_empty() and not cargo.is_empty() \
@@ -170,7 +215,7 @@ func _draw() -> void:
 
 	var tug: Dictionary = view.tug
 	var cargo: Dictionary = view.cargo
-	if bool(_snapshot.get("scanned", false)):
+	if ContactReadout.disclosure_valid(_snapshot) and _snapshot.get("scanned", false):
 		if not cargo.is_empty():
 			var cargo_mark: Vector2 = cargo.plotted
 			if view.solid_towline:
@@ -184,7 +229,7 @@ func _draw() -> void:
 				# Hollow trace: locked by sonar, but outside visual range.
 				diamond.append(diamond[0])
 				draw_polyline(diamond, CARGO, 1.7, true)
-	elif _snapshot.has("beacon"):
+	elif ContactReadout.disclosure_valid(_snapshot) and _snapshot.has("beacon"):
 		var region := center + (beacon - origin) * scale
 		var uncertainty := maxf(11.0, 18.0 * scale)
 		draw_circle(region, uncertainty, Color(SIGNAL, 0.10))
@@ -212,6 +257,9 @@ func _draw() -> void:
 	_draw_wind(_snapshot.get("wind", Vector2.ZERO))
 	_draw_edge_readouts(view.edge_readouts, center)
 	_draw_survey_status(view.survey)
+	if _readout_requested:
+		var result: Dictionary = contact_readout()
+		draw_string(get_theme_default_font(), Vector2(10.0, size.y - 10.0), String(result.text), HORIZONTAL_ALIGNMENT_LEFT, size.x - 20.0, 12, INK)
 
 
 func _draw_survey_status(view: Dictionary) -> void:

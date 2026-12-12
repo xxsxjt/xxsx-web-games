@@ -448,3 +448,11 @@
 - **覆盖与保留。** 新纯SceneTree通过公开observe运行独立字面表，交叉早／同／晚序号和时刻、移动与否、身份变化、单行／多行；逐个拒绝／重复检查下一样本及恢复后位移／间隔。专测中间坏行／重复ID、两遍策略差异、算术坏候选参考资格、身份隔离、输入／结果所有权、单行历史实例与多行裁剪。115原测试逐字节保留，106原脚本注册原序保留，末尾仅新增一次，共107唯一脚本／109默认检查；runner其余字节不变。99历史文档不改，计划精确追加，仅六个允许路径变更，UTF-8 LF无隐形格式水印。
 - **本轮实测。** 官方Godot4.3 headless／Dummy，原runner两次单入口：新Stage88 **740**、未改Stage87应用（含完整Stage50及Stage46/47 helpers）**4659**，合计 **5399项／零失败／零引擎诊断**，退出各0；Python工具 **12测试通过**。两summary读回passed=true、full_regression=false、sources_unchanged=true、unexpected_player_files=[]。遵守两入口上限，未另跑Stage87纯入口或独立editor import；日志／隔离profile／指纹均仅tools/runtime阶段目录，读回后清理。
 - **基线与待验。** 供应方发布回执报告Stage87 commit 685f8e81aec95c7465c16a07756621742f6a6a93、**108/108、203616断言**，属提供的发布基线，非本轮执行或远端读回。历史Stage87 worker的**5996 focused／全量未测**是较早记录，原样保留。短会话禁止完整默认回归，本轮全量未测；完整验收仍须一次实际默认运行 **>=203616且不低于更高已验证基线**、保留全部旧套件、零失败／诊断，不拼接定向与历史数。未GUI／真人／桌面渲染验收／PCK／EXE／ZIP／网页／Git／父目录／同步或发布；不宣称完整阶段验收。精确命令、策略和验证边界见 docs/stage-88-storm-trend-transition-stabilization.md。
+
+
+## 阶段 89 / v0.2.55：稳定雷达接触读数
+
+- **feature。** 清点实际 radar／HUD／observed markers 后确认原库存无 radar_contact_readout 模块；新增窄纯展示选择器并接入原雷达控件。点选公开港口、搜索中心、已锁定舱或具名危险圈中心，原图底行／原生 tooltip 共用同一读数，不新增报告面板。船距为米、方位以北为零；同位不虚构方位。观察标记无需改变。
+- **关闭与身份。** scanned 与 target_visible 先各自检查真实 bool，任意一个坏值（包括无关／不存在选择）清除选择，仅返回固定 unavailable/text，无接触字段。缺键保留原雷达 false/true 默认。hazard:index 仅在明确选中时解析，绑定 kind／name／position／radius 标量元组，后续按唯一同身份查找；重排／缩短可随同身份换槽，消失、旧槽替换、歧义或坏数据清空，不随重新出现自动重绑。不保留调用方快照；雷达原深复制所有权保留。无时钟／RNG／模拟写入／经济或持久字段变化。
+- **实测与保留。** 官方4.3 headless／Dummy 原 runner 同次两入口：纯规则1478、实际 HUD.present／雷达公开入口501，共1979断言，零失败／零引擎诊断，退出0；summary passed=true、full_regression=false、sources_unchanged=true、无意外玩家档。109个脚本唯一齐全，两新入口各末尾注册一次，原107注册及执行逻辑不变；所有原测试／历史docs哈希保持，计划仅追加。三快玩精确名称及旧／显式损管 v1 JSON往返在新应用套件检查；Sim／State／Store源文件不变。所有交付文本 UTF-8 LF，无隐形格式字符。
+- **待验。** 短会话明确禁止完整默认回归，本轮完整回归实际总数未测，不能由1979定向断言或历史数字宣称>=204356。正式门禁仍需一次实际完整默认运行>=204356、全部旧断言保留、零失败／诊断。未额外启动editor／GUI／实机试玩／导出／发布／Git／父目录或同步；不宣称阶段完整验收。范围、精确命令和限制见 docs/stage-89-stable-radar-contact-readout.md。

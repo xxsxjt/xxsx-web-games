@@ -13,6 +13,7 @@ signal navigation_requested(action: String, value: String)
 signal segment_requested(action: String)
 
 const Radar = preload("res://src/radar.gd")
+const ContactReadout = preload("res://src/radar_contact_readout.gd")
 const Sim = preload("res://src/storm_sim.gd")
 const Catalog = preload("res://src/expedition_catalog.gd")
 const Damage = preload("res://src/damage_control.gd")
@@ -418,7 +419,10 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 	_present_segments(view, in_expedition)
 	_fit_navigation_cards()
 	var phase := String(view.get("phase", "approach"))
-	var scanned := bool(view.get("scanned", false))
+	var disclosure_valid: bool = ContactReadout.disclosure_valid(view)
+	var scanned: bool = false
+	if disclosure_valid:
+		scanned = view.get("scanned", false)
 	var towing := bool(view.get("tow_attached", false))
 	var survey: Dictionary = Radar.survey_view(view).survey
 	var sampling: bool = not survey.is_empty() and int(survey.completed) < survey.stations.size()
@@ -506,6 +510,9 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 	_radar.custom_minimum_size.y = radar_height - (44.0 if in_expedition else 0.0)
 
 	var radar_view := {"position": position, "heading": heading, "wind": wind, "scanned": scanned, "tow_attached": towing}
+	if not disclosure_valid:
+		radar_view["scanned"] = view.get("scanned", false)
+		radar_view["target_visible"] = view.get("target_visible", true)
 	radar_view["navigation"] = view.get("navigation", {})
 	if view.has("harbor") or contract.has("harbor"):
 		radar_view["harbor"] = harbor
@@ -530,7 +537,7 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 			scanned, current_landmarks)
 	if scanned and view.get("cargo_position") is Vector2:
 		radar_view["cargo_position"] = view.get("cargo_position")
-		radar_view["target_visible"] = bool(view.get("target_visible", true))
+		radar_view["target_visible"] = view.get("target_visible", true)
 	_radar.set_snapshot(radar_view)
 	_present_dock(view, towing and scanned, harbor, float(view.get("harbor_radius", contract.get("harbor_radius", 0.0))), position, velocity)
 
@@ -719,7 +726,7 @@ func _interaction_guidance(view: Dictionary, contract: Dictionary) -> String:
 			return "测站距离 %s/≤%.0f m · 船速 %s/<%.1f\n%s（%s）" % [
 				_threshold_reading(distance, radius, true), radius, _threshold_reading(speed, limit, false), limit,
 				action, _progress_percent(float(survey.progress))]
-		if not bool(view.get("scanned", false)):
+		if not ContactReadout.disclosure_valid(view) or not view.get("scanned", false):
 			var progress := clampf(float(view.get("scan", 0.0)), 0.0, 1.0)
 			var action := "按住 E 扫描" if speed < Sim.SCAN_SPEED else "先减速再扫描"
 			# target_distance is the signal-centre distance before lock, NOT cargo range.

@@ -1,0 +1,115 @@
+extends RefCounted
+## Presentation-only selection. Owns scalar identity fields, never a snapshot.
+var _selection: Dictionary = {}
+
+
+## Match the radar's existing absent-key defaults; present values must be bools.
+static func disclosure_valid(value: Dictionary) -> bool:
+	var scanned_valid: bool = value.get("scanned", false) is bool
+	var visibility_valid: bool = value.get("target_visible", true) is bool
+	return scanned_valid and visibility_valid
+
+
+static func unavailable() -> Dictionary:
+	return {"status": "unavailable", "text": "接触读数不可用"}
+
+
+func clear() -> void:
+	_selection.clear()
+
+
+## Index IDs are accepted at selection time only, then bound to semantic identity.
+func select(value: Dictionary, id: String) -> Dictionary:
+	if not disclosure_valid(value):
+		clear()
+		return unavailable()
+	clear()
+	if id in ["harbor", "beacon", "cargo"]:
+		_selection = {"id": id}
+	elif id.begins_with("hazard:"):
+		var suffix: String = id.trim_prefix("hazard:")
+		var hazards: Variant = value.get("hazards")
+		if not suffix.is_valid_int() or not hazards is Array:
+			return unavailable()
+		var index: int = suffix.to_int()
+		if suffix != str(index) or index < 0 or index >= hazards.size():
+			return unavailable()
+		var identity: Array = _hazard_identity(hazards[index])
+		if identity.is_empty():
+			return unavailable()
+		_selection = {"id": "hazard", "identity": identity}
+	return readout(value)
+
+
+func readout(value: Dictionary) -> Dictionary:
+	# Validate BOTH flags before selection dispatch, conversions or disclosure.
+	if not disclosure_valid(value):
+		clear()
+		return unavailable()
+	if _selection.is_empty():
+		return unavailable()
+	var id: String = _selection.id
+	var point: Variant
+	var name: String = ""
+	var kind: String = id
+	var radius: float = 0.0
+	if id == "hazard":
+		var hazards: Variant = value.get("hazards")
+		var found: int = -1
+		if hazards is Array:
+			for index: int in range(hazards.size()):
+				var candidate_identity: Array = _hazard_identity(hazards[index])
+				if candidate_identity.is_empty():
+					clear()
+					return unavailable()
+				if candidate_identity == _selection.identity:
+					if found != -1:
+						clear()
+						return unavailable()
+					found = index
+		if found == -1:
+			clear()
+			return unavailable()
+		var identity: Array = _selection.identity
+		kind = identity[0]
+		name = identity[1]
+		point = identity[2]
+		radius = identity[3]
+		id = "hazard:%d" % found
+	elif id == "harbor":
+		point = value.get("harbor")
+		name = "港口"
+	elif id == "beacon" and not value.get("scanned", false):
+		point = value.get("beacon")
+		name = "信号区中心"
+	elif id == "cargo" and value.get("scanned", false):
+		point = value.get("cargo_position")
+		name = "回收舱" if value.get("target_visible", true) else "舱迹"
+	var tug: Variant = value.get("position")
+	if not point is Vector2 or not tug is Vector2 or not point.is_finite() or not tug.is_finite():
+		clear()
+		return unavailable()
+	var offset: Vector2 = point - tug
+	var distance: float = offset.length()
+	if not offset.is_finite() or not is_finite(distance):
+		clear()
+		return unavailable()
+	var bearing: Variant = null if distance == 0.0 else fposmod(rad_to_deg(atan2(offset.x, -offset.y)), 360.0)
+	var bearing_text: String = "同位" if bearing == null else "北基准%03d°" % (int(roundf(bearing)) % 360)
+	return {"status": "valid", "id": id, "kind": kind, "name": name,
+		"position": point, "radius": radius, "range_m": distance, "bearing_degrees": bearing,
+		"text": "%s · 船距%.1fm · %s" % [name, distance, bearing_text]}
+
+
+static func _hazard_identity(raw: Variant) -> Array:
+	if not raw is Dictionary:
+		return []
+	for key: String in ["kind", "name"]:
+		if not raw.get(key) is String or raw[key].is_empty():
+			return []
+	if not raw.get("position") is Vector2 or not raw.position.is_finite():
+		return []
+	var radius: Variant = raw.get("radius")
+	if not (radius is int or radius is float) or not is_finite(float(radius)) or float(radius) < 0.0:
+		return []
+	return [raw.kind, raw.name, raw.position, float(radius)]
