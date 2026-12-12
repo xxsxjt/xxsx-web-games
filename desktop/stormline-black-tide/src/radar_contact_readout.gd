@@ -29,10 +29,20 @@ func select(value: Dictionary, id: String) -> Dictionary:
 	elif id.begins_with("hazard:"):
 		var suffix: String = id.trim_prefix("hazard:")
 		var hazards: Variant = value.get("hazards")
-		if not suffix.is_valid_int() or not hazards is Array:
+		var length: int = suffix.length()
+		if not hazards is Array or length == 0 or length > 19:
+			return unavailable()
+		if length > 1 and suffix[0] == "0":
+			return unavailable()
+		for offset: int in range(length):
+			var digit: int = suffix.unicode_at(offset)
+			if digit < 48 or digit > 57:
+				return unavailable()
+		# Canonical ASCII digits permit a lexical int64 bound before conversion.
+		if length == 19 and suffix.casecmp_to("9223372036854775807") > 0:
 			return unavailable()
 		var index: int = suffix.to_int()
-		if suffix != str(index) or index < 0 or index >= hazards.size():
+		if index >= hazards.size():
 			return unavailable()
 		var identity: Array = _hazard_identity(hazards[index])
 		if identity.is_empty():
@@ -54,19 +64,7 @@ func readout(value: Dictionary) -> Dictionary:
 	var kind: String = id
 	var radius: float = 0.0
 	if id == "hazard":
-		var hazards: Variant = value.get("hazards")
-		var found: int = -1
-		if hazards is Array:
-			for index: int in range(hazards.size()):
-				var candidate_identity: Array = _hazard_identity(hazards[index])
-				if candidate_identity.is_empty():
-					clear()
-					return unavailable()
-				if candidate_identity == _selection.identity:
-					if found != -1:
-						clear()
-						return unavailable()
-					found = index
+		var found: int = _unique_hazard_index(value.get("hazards"), _selection.identity)
 		if found == -1:
 			clear()
 			return unavailable()
@@ -115,6 +113,22 @@ static func _hazard_identity(raw: Variant) -> Array:
 	return [raw.kind, raw.name, raw.position, float(radius)]
 
 
+## A match is usable only after every entry has passed identity validation.
+static func _unique_hazard_index(hazards: Variant, identity: Array) -> int:
+	if not hazards is Array:
+		return -1
+	var found: int = -1
+	for index: int in range(hazards.size()):
+		var candidate: Array = _hazard_identity(hazards[index])
+		if candidate.is_empty():
+			return -1
+		if candidate == identity:
+			if found != -1:
+				return -1
+			found = index
+	return found
+
+
 ## Detached projection: a probe reuses every selector rejection rule.
 ## Hazard handles contain scalar identity copies, never remembered array slots.
 static func choices(value: Dictionary) -> Array[Dictionary]:
@@ -153,18 +167,7 @@ static func resolve_handle(value: Dictionary, handle: Dictionary) -> String:
 		var identity: Array = _hazard_identity({"kind": tuple[0], "name": tuple[1], "position": tuple[2], "radius": tuple[3]})
 		if identity.is_empty():
 			return ""
-		var hazards: Variant = value.get("hazards")
-		if not hazards is Array:
-			return ""
-		var found: int = -1
-		for index: int in range(hazards.size()):
-			var candidate: Array = _hazard_identity(hazards[index])
-			if candidate.is_empty():
-				return ""
-			if candidate == identity:
-				if found != -1:
-					return ""
-				found = index
+		var found: int = _unique_hazard_index(value.get("hazards"), identity)
 		if found == -1:
 			return ""
 		id = "hazard:%d" % found

@@ -85,6 +85,11 @@ SCRIPT_SUITES = (
     "stage88_storm_trend_transition",
     "stage89_stable_radar_contact_readout",
     "stage89_stable_radar_contact_readout_app",
+    "stage90_radar_contact_picker",
+    "stage90_radar_contact_picker_app",
+    "stage91_hazard_boundary_clearance",
+    "stage91_hazard_boundary_clearance_app",
+    "stage92_radar_selection_validation",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 

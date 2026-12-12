@@ -1,6 +1,6 @@
 # 风暴线：黑潮回收 / Stormline: Black Tide
 
-当前开发版本：**0.2.56 / Stage 91**（选中危险圈边界净距，feature）。原公开联系人选择器下补充固定24像素圈边界读数：圈外／圈上／圈内、船位点至公开圆周距离，以及唯一时的最近点北基准方位。圈上／圆心不虚构方向，完整名称与说明在独立tooltip；原中心距离与两个原工具提示保持。仅内存展示，不改模拟、三合同或v1档案。官方4.3定向 **1596项、零失败／引擎诊断**；完整回归未执行，须同次 **>=206407 且不低于更高已验证基线**；桌面试玩未测。定向结果与边界见 [阶段记录](docs/stage-91-selected-hazard-boundary-clearance.md)。
+当前开发版本：**0.2.56 / Stage 92**（雷达选择校验稳定化，stabilization）。仅合并危险圈唯一身份全数组校验，并在 hazard:N 转整数前验证规范 ASCII 十进制及 int64 上界；这是审阅发现的转换风险，不是已观察到的运行故障。原选择权威、读数字段／文案、独立圈边界几何与24px行预算保持，不增玩法、界面或存档字段。官方4.3定向：新增纯规则 **1365**、未改Stage91应用 **1219**，零失败／引擎诊断。供应方Stage91 **111/111套、206407断言**仅为提供的发布基线；Stage92完整默认回归未执行，仍须单次 **>=206407且不低于更高已验证基线**，不拼接定向计数。桌面渲染／真人试玩、导出与远端同步均未执行。实现、精确命令和验证边界见 [阶段记录](docs/stage-92-radar-selection-validation-stabilization.md)。
 
 Stage 77 韧性雷达测绘叠层：部分测绘快照整块停用，原雷达区域区分无快照、数据不完整和可用，随当前航次更新与清理。范围、定向验证与待集成边界见 [阶段记录](docs/stage-77-resilient-radar-survey-overlay.md)。
 
@@ -15,6 +15,8 @@ Stage 74 暂停航点仪表：实际远征暂停时可点「查看航点仪表�
 每海区的首部署还可选择**实测制图**：按顺序到 A、B 测站，在 13 米内、船速严格低于 4 m/s，持续按 E 完成取样，再扫描并拖舱交付。途中松 E 省电；松键、越界和超速只清零当前未完成样本。高航费和绕航换取同区主回收局部涡流 ×0.70（保守）／×0.60（冒险），不直接减弱基础漂流或风。未交付、保存失败或冲突都不取得持久收益。详见 `docs/tide-survey.md`。
 
 ## 文档与证据
+
+- Stage 92 雷达选择校验稳定化、转换边界与保留门禁：[阶段记录](docs/stage-92-radar-selection-validation-stabilization.md)
 
 - Stage 91 选中危险圈边界净距、纯几何与固定行预算：[阶段记录](docs/stage-91-selected-hazard-boundary-clearance.md)
 
@@ -77,7 +79,7 @@ python -B -X utf8 tools/regression.py --godot 'Godot_v4.3-stable_win64_console.e
 python -X utf8 tools/build_windows.py --godot 'Godot_v4.3-stable_win64_console.exe' --qa 'build/qa/<本次时间戳>/summary.json'
 ```
 
-当前注册六十五项 Godot 无窗口检查（导入与六十四套脚本）及 `smoke_tool`（Python 探针自测），共六十六项。Stage 59 独立校验套件仅追加一次，原注册顺序保留；检查列表以 `tools/regression.py` 的 `REQUIRED_CHECKS` 为准，注册不等于本阶段全量实测。显式旧版本 oracle 对照另行运行、不要求普通源码检出带有历史夹具。规则夹具、模型输入旅程和正式场景/存储旅程分别登记。
+当前配置114套 Godot 无窗口脚本，另有导入与 `smoke_tool`（Python 探针自测），共116项默认检查。Stage92发现本地runner原109注册止于Stage89；仅在末尾补登已存在的Stage90／91四套，再追加一次Stage92，保留原109套顺序与执行逻辑。检查列表以 `tools/regression.py` 的 `REQUIRED_CHECKS` 为准；配置数量与供应方111/111发布回执的口径分开，注册不等于本阶段全量实测。显式旧版本 oracle 对照另行运行、不要求普通源码检出带有历史夹具。规则夹具、模型输入旅程和正式场景/存储旅程分别登记。
 
 导出后可用官方 Godot 的隔离无窗口脚本仅加载 PCK 资源。当前探针只读十六个脚本（含复盘、远征、损管、导航、航段与上航参考）、入口 PackedScene 和模拟脚本的三合同常量；不实例化主场景或运行模拟器、游戏 EXE。用户目录和日志隔离；不播放音频、不截屏、不验证真实渲染/操控。强制资源清单与实际加载集合均检查，陈旧 manifest/probe 不能一起遗漏新依赖后仍通过。
 

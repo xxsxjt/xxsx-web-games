@@ -472,3 +472,11 @@
 - **接入与保留。** 雷达只读既有contact_readout和自有深快照，选择权威／上下文拒绝不增改。picker下单行原生Label，18px加6px分隔恒24px且雷达等量扣减；空读数清文本／tooltip不收行，完整Unicode说明独立tooltip。旧中心读数和两个既有tooltip、原selector／picker、全部旧测试／历史docs及109原脚本注册原序保留，只追加两新套件为111脚本。模拟、经济、观察器与可选v1存档不改，无持久字段。
 - **验证边界。** 只运行两新定向套件，精确命令／结果在 docs/stage-91-selected-hazard-boundary-clearance.md 与排除交付的tools/runtime阶段证据。full_regression=false，完整总数未测；完整验收仍待一次默认全量>=206407且不低于更高已验证基线，零失败／诊断，不拼接定向或历史。四分辨率headless布局及合成输入不等于桌面渲染／真人试玩；无主场景实例、GUI、导出包、Git／父目录、同步或发布。
 - **定向实测。** 官方4.3／Dummy原runner同次两新套件纯377、应用1219，共1596断言，零失败／引擎诊断；summary已读回passed=true、full_regression=false、sources_unchanged=true、无意外玩家文件。120原测试逐字节不变、原109注册原序不变，runner仅追加两新套件。首轮ID整数转换／Python写入与字体行高失败的诊断及修正证据保留、不并入最终计数；最终四分辨率三合同快玩／远征布局及固定预算均通过。完整门禁与桌面验收仍待独立执行，不能以1596定向断言宣称完整阶段通过。
+
+
+## 阶段 92 / v0.2.56：雷达选择校验稳定化
+
+- **stabilization。** readout／resolve_handle复用一个无状态全数组唯一身份查找，继续按原_hazard_identity规范float半径；候选前后任何坏条目或重复匹配都拒绝。hazard:N只允许规范非负ASCII十进制，转换前检查int64上界，之后仍查数组边界；审阅发现转换风险，未声称观察到运行故障。原披露优先级／默认、精确关闭字典、中心距离／方位／文案、选择权威及所有权保持，独立boundary helper／24px预算不改，无玩法／屏幕／持久字段。
+- **测试与保留。** 新纯公开API套件覆盖int64最大／溢出／长串／非规范suffix、重排／消失、前后坏项／重复、半径规范化、Unicode、披露／非危险联系人、输入／结果所有权。122个原测试逐字节保留，历史docs不改、计划只追加。实际runner原109套止于Stage89，末尾补登已有Stage90／91四套并仅一次追加Stage92为114唯一脚本／116配置检查，原109顺序及runner其他字节保持。
+- **实际focused。** 官方4.3／headless／Dummy，原runner同次未改Stage91应用1219、新Stage92纯规则1365，各零失败／引擎诊断、退出0；只计本次2584定向断言。stdout／engine及summary均读回passed=true、full_regression=false、sources_unchanged=true、unexpected_player_files=[]。精确命令与排除交付的runtime证据见 docs/stage-92-radar-selection-validation-stabilization.md；六个允许文本UTF-8 LF无隐形格式水印。
+- **待验。** 供应方Stage91的111/111套、206407断言仅是提供的发布基线，不是Stage92执行／远端读回。短会话未跑完整默认回归，实际全量总数未测；门禁仍须独立单次>=206407且不低于更高已验证基线，保留全部旧套件、零失败／诊断，不拼接定向或历史。未GUI／主场景实例／桌面渲染验收／真人试玩／导出／网页构建／Git／父目录／远端同步或发布，不宣称完整阶段验收。
