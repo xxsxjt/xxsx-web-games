@@ -106,6 +106,9 @@ SCRIPT_SUITES = (
     # [stage98] Selected hazard course window endpoint markers.
     "stage98_hazard_course_window_markers",
     "stage98_hazard_course_window_markers_app",
+    # [stage99] Reuse selected hazard course window radar markers.
+    "stage99_hazard_course_window_markers",
+    "stage99_hazard_course_window_markers_app",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 

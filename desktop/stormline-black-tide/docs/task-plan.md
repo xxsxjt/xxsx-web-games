@@ -530,3 +530,10 @@
 - **保留。** 不改Stage94–97几何／preview、Radar、picker身份、tooltip、原Label和黄色虚线、卡片及24px行，三快玩／成绩／经济／history／v1／可选扩展不变。全部原tests和历史docs逐文件hash保持，计划只追加；runner原124注册及执行政策保留，两新入口各追加一次，现126唯一齐全／128默认配置检查。
 - **实际focused。** 官方4.3 headless／Dummy 原runner同次两新入口，adapter363、app216，共579断言／0失败／0引擎诊断／退出0；summary已读回passed=true、full_regression=false、sources_unchanged=true、unexpected_player_files=[]。独立字面几何、严格验证／极端算术／恢复／resize／reserved child及真实HUD/Radar原生信号、四尺寸、三真实快玩与旧／显式损管v1整体不变覆盖。初轮3个应用screen夹具失败及2个新增Array[int]/Array[float]期望失败已修正，断言保留；描边复核新增两条边缘检查并修正一个新增rim夹具预期，最终计数以focused-final-geometry为准，重复不累计。精确命令、实际失败／证据及语义见docs/stage-98-selected-hazard-course-window-markers.md。
 - **待验边界。** 短会话仅两个新Godot脚本，未执行完整默认回归／独立editor／旧套件复跑；单次完整实测仍须>=217566及任何更高已验证基线，不能拼接579与历史数冒称达标。runtime证据仅tools/runtime/stage98-selected-hazard-course-window-markers/，排除源码；无.log/.tmp、Git／父目录访问／远端同步／GUI／main实例／真人／PCK／EXE／ZIP／网页或二进制发布。不称阶段完整验收。
+
+
+## 阶段 99 / v0.2.62：雷达选中危险圈直航时窗标记（定向通过）
+
+- **实现。** 所提供 Stage98 基线已有所需 adapter 与 HUD 接线，本轮直接复用；原直航开关启用且速度有限才消费同一 Stage97 时窗，none 无标记、instant 空心菱形、span 窗起圆／窗末方。固定淡青色、空心，原 tooltip／黄色虚线／picker／24px 预算保留；不新增交点计算、碰撞／到达语义、模型／history／timer／输入或持久字段。所有 src 文件保持原样，project.godot 更新 0.2.62。
+- **实际定向。** 两份新增 Stage99 adapter／app 套件由原 runner 同次运行，官方4.3 headless／Dummy，363＋216＝579 断言、0失败／诊断、退出各0；summary／stdout／engine 已读回 passed=true、sources_unchanged=true、full_regression=false、unexpected_player_files=[]。原生 HUD/Radar、四尺寸／三快玩、严格几何／类型／溢出／生命周期及旧／损管v1不变覆盖。证据 `/tmp/stormline-stage99-course-window-markers/`，详见 `docs/stage-99-selected-hazard-course-window-markers.md`。
+- **保留与边界。** 135份既有tests与历史docs逐文件保留，计划只追加；原126脚本注册顺序保留，新增后128唯一齐全。全量断言门禁 **>=218145且不低于更高已验证基线**，完整默认回归未跑，不拼接focused与历史申报达标。无GUI／main实例／真人／导出／网页／Git／父目录访问／远端同步或发布；所有日志为隔离 `/tmp` 内显式 `.txt`，工作区无新增.log／.tmp。
