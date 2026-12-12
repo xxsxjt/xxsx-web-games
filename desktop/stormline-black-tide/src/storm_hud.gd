@@ -61,6 +61,7 @@ var _radar: Radar
 var _contact_pick: OptionButton
 var _contact_clear: Button
 var _hazard_motion: Button
+var _hazard_course_preview: Button
 var _hazard_boundary: Label
 var _radar_chart_height: float = 238.0
 var _contact_rows: Array[Dictionary] = []
@@ -293,7 +294,7 @@ func _build_live() -> void:
 	var chart_name := _label(chart_head, "海图 / 北向上", 20, TEAL)
 	chart_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(chart_head, "暂停", func() -> void: pause_requested.emit(), false, Vector2(70, 38))
-	var contact_row := _row(chart_box, 6)
+	var contact_row := _row(chart_box, 4)
 	_contact_pick = OptionButton.new()
 	_contact_pick.focus_mode = Control.FOCUS_NONE
 	_contact_pick.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -312,7 +313,29 @@ func _build_live() -> void:
 	_hazard_motion.custom_minimum_size = Vector2(42, 32)
 	_hazard_motion.add_theme_font_size_override("font_size", 12)
 	contact_row.add_child(_hazard_motion)
-	_hazard_motion.toggled.connect(func(_enabled: bool) -> void: _refresh_contact_picker())
+	_hazard_course_preview = Button.new()
+	_hazard_course_preview.text = "直航"
+	_hazard_course_preview.toggle_mode = true
+	_hazard_course_preview.disabled = true
+	_hazard_course_preview.focus_mode = Control.FOCUS_NONE
+	_hazard_course_preview.custom_minimum_size = Vector2(42, 32)
+	_hazard_course_preview.add_theme_font_size_override("font_size", 12)
+	contact_row.add_child(_hazard_course_preview)
+	# Keep both native modes in the original card while retaining picker width.
+	for compact: Button in [_hazard_motion, _hazard_course_preview]:
+		for button_state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
+			var skin: StyleBox = compact.get_theme_stylebox(button_state).duplicate()
+			skin.content_margin_left = 8.0
+			skin.content_margin_right = 8.0
+			compact.add_theme_stylebox_override(button_state, skin)
+	_hazard_motion.toggled.connect(func(enabled: bool) -> void:
+		if enabled:
+			_hazard_course_preview.set_pressed_no_signal(false)
+		_refresh_contact_picker())
+	_hazard_course_preview.toggled.connect(func(enabled: bool) -> void:
+		if enabled:
+			_hazard_motion.set_pressed_no_signal(false)
+		_refresh_contact_picker())
 	_hazard_boundary = _label(chart_box, "", 10, DIM)
 	_hazard_boundary.custom_minimum_size.y = HAZARD_BOUNDARY_ROW_BUDGET - 6.0
 	_hazard_boundary.clip_text = true
@@ -642,9 +665,15 @@ func _refresh_contact_picker() -> void:
 	_contact_pick.tooltip_text = String(result.text) if result.status == "valid" else "选择公开接触"
 	var boundary: Dictionary = _radar.hazard_boundary_readout()
 	_hazard_motion.disabled = boundary.status != "valid"
+	_hazard_course_preview.disabled = boundary.status != "valid"
 	if _hazard_motion.disabled:
 		_hazard_motion.set_pressed_no_signal(false)
-	var caption: Dictionary = _radar.hazard_motion_readout() if _hazard_motion.button_pressed else boundary
+		_hazard_course_preview.set_pressed_no_signal(false)
+	var caption: Dictionary = boundary
+	if _hazard_motion.button_pressed:
+		caption = _radar.hazard_motion_readout()
+	elif _hazard_course_preview.button_pressed:
+		caption = _radar.hazard_course_preview_readout()
 	_hazard_boundary.text = String(caption.text) if boundary.status == "valid" else ""
 	_hazard_boundary.tooltip_text = String(caption.get("tooltip", "")) if boundary.status == "valid" else ""
 	# Empty captions consume no chart space; a valid caption borrows exactly its

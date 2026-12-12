@@ -488,3 +488,12 @@
 - **接入与保留。** 现有picker横行原生“运动”toggle默认关，复用原Label，是否占行仍由原边界有效性决定且只扣一次24px。HUD原样传实际velocity，不补零／旧值，坏地速清旧速度；旧仪表局部类型保护不传给新helper。清除／非危险／失效／旧上下文复位，唯一身份重排与暂停保留；原selector／picker／boundary／navigation_motion、模拟／经济／v1及全部123旧测试逐字节保持。114原注册原序保留，仅末尾两新入口；历史docs不改，计划只追加。实际project版本0.2.55修正为0.2.56。
 - **实际focused。** 官方4.3 headless／Dummy，原runner同次两新入口：纯335、应用1435，共1770断言，各退出0、零失败／引擎诊断；summary／stdout／engine均读回passed=true、full_regression=false、sources_unchanged=true、unexpected_player_files=[]。覆盖真实HUD／Radar／原生信号、四分辨率／三快玩与远征headless几何、旧／显式损管v1 JSON及对象不变；不等于桌面视觉或真人验收。精确命令与排除交付的runtime证据见 docs/stage-93-selected-hazard-motion.md。
 - **待验。** 供应方Stage92发布回执116/116、210137断言是提供的基线，非本轮执行。短会话未运行完整默认回归，完整实际总数未测；正式验收仍需单次默认全部套件实际>=210137且不低于更高已验证基线，零失败／诊断／意外玩家档，不拼接定向或历史数。未GUI／主场景实例／真人／桌面验收／PCK／EXE／ZIP／网页构建／Git／父目录／远端同步或发布，不宣称完整阶段验收。
+
+
+## 阶段 94 / v0.2.57：选中危险圈60秒直航圈距预览（定向完成，完整回归未测）
+
+- **feature。** 原picker横行新增默认关闭的原生“直航”，与原“运动”通过set_pressed_no_signal互斥；都关闭恢复原圈边界。复用同一Label和原边界有效性控制的24px预算，雷达只扣一次，卡片不扩大，picker／清除／双模式可用，无新快捷键、预测线、模拟输入或持久字段。
+- **几何。** 新纯RefCounted先复用原HazardBoundary再要求当次有限地速；冻结公开圆和当前地速，在[0,60]秒求最早最近圆心点，标量双精度缩放方向／hypot，内部用叉积距离。最小有符号圈距为圆心距减半径，区别于最小绝对圆周距离；静止取0，微小非零不取epsilon。坏输入精确关闭，无身份／几何／时间泄露，Unicode完整tooltip明确假设与船位点语义。
+- **接线与保留。** Radar只传原contact_readout及自有深快照原始position／velocity。坏或缺失地速保留开关并清旧tooltip，恢复即刷新；重排与暂停保留，清除／非危险／失效／上下文边界无信号复位，旧回调拒绝。原selector／picker／boundary／Stage93 helper、模拟／经济／观察器／v1及全部既有测试不变，历史docs保留；116旧注册原序，末尾各增一次，共118脚本／120默认配置检查。
+- **实测。** 官方4.3 headless／Dummy、原runner隔离profile和显式.txt日志，两新套件最终同次569＋1573＝2142断言，0失败／0引擎诊断，源码运行中不变，无意外玩家档。覆盖独立字面几何、真实HUD／Radar／原生信号、四尺寸、三真实快玩与远征、旧／损管v1往返和快照不变。开发失败及修正、命令与清单见docs/stage-94-selected-hazard-course-preview.md；证据仅tools/runtime/stage94-hazard-course-preview/，不入交付。
+- **待验。** 提供Stage93基线118/118、211943断言仅为保留线；本轮未跑完整默认回归，完整实际总数未测，正式仍须独立单次>=211943且不低于更高已验证基线、零失败／诊断／意外档，不拼接focused或历史。未GUI／桌面视觉／真人／完整import／PCK／EXE／ZIP／网页／Git／父目录／远端同步或发布，不宣称完整阶段验收。
