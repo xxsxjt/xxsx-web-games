@@ -103,6 +103,9 @@ SCRIPT_SUITES = (
     # [stage97] Selected public hazard circle course window.
     "stage97_hazard_course_window",
     "stage97_hazard_course_window_app",
+    # [stage98] Selected hazard course window endpoint markers.
+    "stage98_hazard_course_window_markers",
+    "stage98_hazard_course_window_markers_app",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 

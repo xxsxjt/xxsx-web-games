@@ -16,6 +16,7 @@ const Radar = preload("res://src/radar.gd")
 const ContactReadout = preload("res://src/radar_contact_readout.gd")
 const ContactPicker = preload("res://src/radar_contact_picker.gd")
 const HazardCoursePreview = preload("res://src/radar_hazard_course_preview.gd")
+const HazardCourseWindowMarkers = preload("res://src/radar_hazard_course_window_markers.gd")
 const Sim = preload("res://src/storm_sim.gd")
 const Catalog = preload("res://src/expedition_catalog.gd")
 const Damage = preload("res://src/damage_control.gd")
@@ -676,9 +677,11 @@ func _refresh_contact_picker() -> void:
 	elif _hazard_course_preview.button_pressed:
 		caption = _radar.hazard_course_preview_readout()
 	_hazard_course_preview.tooltip_text = ""
+	var window: Dictionary = {}
 	if not _hazard_course_preview.disabled and _hazard_course_preview.button_pressed:
-		var window: Dictionary = _radar.hazard_course_window_readout()
+		window = _radar.hazard_course_window_readout()
 		_hazard_course_preview.tooltip_text = String(window.get("tooltip", window.text))
+	HazardCourseWindowMarkers.update_markers(_radar, window)
 	HazardCoursePreview.add_trend_indicator_line(_radar, caption if _hazard_course_preview.button_pressed else {})
 	_hazard_boundary.text = String(caption.text) if boundary.status == "valid" else ""
 	_hazard_boundary.tooltip_text = String(caption.get("tooltip", "")) if boundary.status == "valid" else ""

@@ -1,6 +1,6 @@
 # 风暴线：黑潮回收 / Stormline: Black Tide
 
-当前开发版本：**0.2.60 / Stage 97**（选中公开危险圈直航时窗，feature）。启用原「直航」后，其原生 tooltip 显示冻结当前地速的60秒闭区间：无交集、单一边界时刻或圈内含边界的非零时窗及持续秒数；原边界行、预览文本、虚线与24px预算保留。两新定向套件同次678断言、零失败／引擎诊断；完整默认回归待外部QA，门禁 **>=216888且不低于更高已验证基线**。未执行GUI／真人试玩／导出／远端同步。详见 [阶段记录](docs/stage-97-selected-hazard-course-window.md)。
+当前开发版本：**0.2.61 / Stage 98**（选中危险圈直航时窗标记，feature）。原「直航」默认关闭，启用后消费同一 Stage97 时窗：单时刻为空心菱形，非零闭区间为窗起空心圆／窗末空心方，重合端点用复合圆方并保留两个时刻。淡青色描边与原黄色虚线并列；原文字、tooltip、控制及24px行预算保留。完整默认回归待外部QA，门禁 **>=217566且不低于更高已验证基线**。无桌面视觉／真人试玩／导出／远端同步验收。详见 [阶段记录](docs/stage-98-selected-hazard-course-window-markers.md)。
 
 Stage 77 韧性雷达测绘叠层：部分测绘快照整块停用，原雷达区域区分无快照、数据不完整和可用，随当前航次更新与清理。范围、定向验证与待集成边界见 [阶段记录](docs/stage-77-resilient-radar-survey-overlay.md)。
 
@@ -14,7 +14,11 @@ Stage 74 暂停航点仪表：实际远征暂停时可点「查看航点仪表�
 
 每海区的首部署还可选择**实测制图**：按顺序到 A、B 测站，在 13 米内、船速严格低于 4 m/s，持续按 E 完成取样，再扫描并拖舱交付。途中松 E 省电；松键、越界和超速只清零当前未完成样本。高航费和绕航换取同区主回收局部涡流 ×0.70（保守）／×0.60（冒险），不直接减弱基础漂流或风。未交付、保存失败或冲突都不取得持久收益。详见 `docs/tide-survey.md`。
 
+时窗标记尺寸固定：圆半径5px，方形边长10px，菱形对角线12px，复合圆半径6px加10px方形，描边1.5px。10px字号的「窗起／窗末／单时刻」时间标签占72×14px，复合两行72×28px；同位置保留两时刻，相邻不同端点不移位，标签碰撞时按窗起优先省略。仅完整落在雷达圆盘及控件内的单个端点绘制，图外不夹边、不放代理点；缺标记或缺标签不等于没有区间。端点是显示闭区间的端点：0秒是当前窗起，60秒窗末仍可在圈内；不是实际到达／离开、碰撞、安全通行或航行指令。假设与限制仍见原按钮tooltip。
+
 ## 文档与证据
+
+- Stage 98 选中危险圈直航时窗标记：[阶段记录](docs/stage-98-selected-hazard-course-window-markers.md)
 
 - Stage 97 选中危险圈直航时窗：[阶段记录](docs/stage-97-selected-hazard-course-window.md)
 - Stage 96 雷达预览适配器稳定化：[阶段记录](docs/stage-96-radar-preview-adapter-stabilization.md)
@@ -85,7 +89,7 @@ python -B -X utf8 tools/regression.py --godot 'Godot_v4.3-stable_win64_console.e
 python -X utf8 tools/build_windows.py --godot 'Godot_v4.3-stable_win64_console.exe' --qa 'build/qa/<本次时间戳>/summary.json'
 ```
 
-当前配置122套 Godot 无窗口脚本，另有导入与 `smoke_tool`（Python 探针自测），共124项默认检查。Stage96仅在原120套末尾追加两入口，既有注册顺序、runner参数和计数不变；以 `tools/regression.py` 的 `REQUIRED_CHECKS` 为准。全量断言门禁 **>=216263且不低于任何更高已验证基线**，提供的Stage95发布122/122、216263是外层基线，与历史Stage95文档中的2142 focused断言分开。本短会话仅运行Stage96两个定向套件，不执行完整默认回归；完整import、Stage95重跑及单次全量验收交外层，不能据此标记完全验证。
+当前配置126套 Godot 无窗口脚本，另有导入与 smoke_tool，共128项默认检查；以 tools/regression.py 的 REQUIRED_CHECKS 为准。Stage98只在Stage97之后追加两入口，既有注册顺序、runner参数、断言和执行政策保留。全量门禁 **>=217566且不低于任何更高已验证基线**，单次完整默认回归待外部QA；本worker只运行两份新脚本，定向数和历史数不拼接申报全量。
 
 导出后可用官方 Godot 的隔离无窗口脚本仅加载 PCK 资源。当前探针只读十六个脚本（含复盘、远征、损管、导航、航段与上航参考）、入口 PackedScene 和模拟脚本的三合同常量；不实例化主场景或运行模拟器、游戏 EXE。用户目录和日志隔离；不播放音频、不截屏、不验证真实渲染/操控。强制资源清单与实际加载集合均检查，陈旧 manifest/probe 不能一起遗漏新依赖后仍通过。
 

@@ -522,3 +522,11 @@
 - **实现。** 新纯RefCounted复用未改HazardBoundary，严格传当前有限Vector2地速；标量binary64、缩放norm、误差展开符号和稳定根，零半径／精确静止／小非零／切点／端点／最大有限半径显式处理；不可表示正区间不误报切点。Radar仅传同一深快照；坏地速保留模式、精确不可用，恢复／暂停／重排／旧回调沿用现有生命周期。无模拟／经济／三快玩／成绩／持久或v1变更。
 - **实际定向。** 官方4.3 headless／Dummy，原runner两新增入口最终同次纯555、应用123，共678断言、0失败／诊断、退出各0。summary／stdout／engine显式.txt日志已读回passed=true、full_regression=false、sources_unchanged=true、unexpected_player_files=[]。真实HUD／Radar／原生信号、四尺寸／三快玩、旧／显式损管v1投影及快照不变；不是桌面渲染或真人验收。证据仅tools/runtime/stage97-selected-hazard-course-window/，不纳入源码交付。
 - **保留与待验。** 所有既有测试逐字节保留、历史docs保持，task-plan原前缀不改；runner只在Stage96后各追加一次，两新文件存在，原注册顺序／默认检查／计数／flags保留。当前124脚本／126配置检查仅是库存数。完整默认回归未执行，须外部QA单次实际>=216888且不低于更高已验证基线，不能拼接定向或历史。无GUI／主场景实例／真人／导出／EXE／ZIP／网页／Git／父目录／远端同步或发布。精确命令、开发诊断修正与验收边界见docs/stage-97-selected-hazard-course-window.md。
+
+
+## 阶段 98 / v0.2.61：选中危险圈直航时窗标记（定向通过，完整验收待外部QA）
+
+- **实现。** 原直航toggle唯一启用、默认关闭；HUD原刷新求一次Stage97时窗并给原tooltip及新radar-owned Control。none无标记，instant空心菱形，span窗起圆／窗末方，重合复合圆方保留两个时刻与span分类；淡青固定尺寸，边界／碰撞标签省略，端点不移位不夹边，resize从binary64世界标量重投影。不计算交点，不新增模型／保存／信号／timer／输入／布局／scene ownership。
+- **保留。** 不改Stage94–97几何／preview、Radar、picker身份、tooltip、原Label和黄色虚线、卡片及24px行，三快玩／成绩／经济／history／v1／可选扩展不变。全部原tests和历史docs逐文件hash保持，计划只追加；runner原124注册及执行政策保留，两新入口各追加一次，现126唯一齐全／128默认配置检查。
+- **实际focused。** 官方4.3 headless／Dummy 原runner同次两新入口，adapter363、app216，共579断言／0失败／0引擎诊断／退出0；summary已读回passed=true、full_regression=false、sources_unchanged=true、unexpected_player_files=[]。独立字面几何、严格验证／极端算术／恢复／resize／reserved child及真实HUD/Radar原生信号、四尺寸、三真实快玩与旧／显式损管v1整体不变覆盖。初轮3个应用screen夹具失败及2个新增Array[int]/Array[float]期望失败已修正，断言保留；描边复核新增两条边缘检查并修正一个新增rim夹具预期，最终计数以focused-final-geometry为准，重复不累计。精确命令、实际失败／证据及语义见docs/stage-98-selected-hazard-course-window-markers.md。
+- **待验边界。** 短会话仅两个新Godot脚本，未执行完整默认回归／独立editor／旧套件复跑；单次完整实测仍须>=217566及任何更高已验证基线，不能拼接579与历史数冒称达标。runtime证据仅tools/runtime/stage98-selected-hazard-course-window-markers/，排除源码；无.log/.tmp、Git／父目录访问／远端同步／GUI／main实例／真人／PCK／EXE／ZIP／网页或二进制发布。不称阶段完整验收。
