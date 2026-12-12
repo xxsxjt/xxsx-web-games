@@ -35,6 +35,7 @@ const RULE := Color("315062")
 const HUD_EDGE := 24.0
 const MIN_DESKTOP_SIZE := Vector2i(960, 600)
 const DESIGN_SIZE := Vector2(1440.0, 900.0)
+const HAZARD_BOUNDARY_ROW_BUDGET: float = 24.0 # 18px label + existing 6px column gap.
 const KEYS_DRIVE := "W/S 或 ↑/↓  油门（前进／倒车）    ·    A/D 或 ←/→  转向    ·    E  长按声纳    ·    Space  挂索"
 const KEYS_TOW := "1 推进 / 2 搜索 / 3 稳索    ·    按住 Shift 慢车    ·    Q 收绳 / F 放绳    ·    P/Esc 暂停／继续    ·    R 重开    ·    M 静音"
 const KEYS_EXPEDITION := "1/2/3 动力档    ·    Shift 慢车    ·    Q 收 / F 放    ·    P/Esc 暂停／继续    ·    远征禁用 R 重开    ·    M 静音"
@@ -59,6 +60,8 @@ var _warning: Label
 var _radar: Radar
 var _contact_pick: OptionButton
 var _contact_clear: Button
+var _hazard_boundary: Label
+var _radar_chart_height: float = 238.0
 var _contact_rows: Array[Dictionary] = []
 var _contact_picker_callback: Callable
 var _radar_context_live: bool = false
@@ -300,10 +303,17 @@ func _build_live() -> void:
 	_contact_pick.custom_minimum_size = Vector2(0, 32)
 	contact_row.add_child(_contact_pick)
 	_contact_clear = _button(contact_row, "清除", func() -> void: _radar.select_contact(""), false, Vector2(58, 32))
+	_hazard_boundary = _label(chart_box, "", 10, DIM)
+	_hazard_boundary.custom_minimum_size.y = HAZARD_BOUNDARY_ROW_BUDGET - 6.0
+	_hazard_boundary.clip_text = true
+	_hazard_boundary.max_lines_visible = 1
+	_hazard_boundary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_hazard_boundary.mouse_filter = Control.MOUSE_FILTER_PASS
+	_hazard_boundary.set_as_top_level(true)
 	_radar = Radar.new()
 	_radar.contact_changed.connect(_refresh_contact_picker)
 	_contact_pick.get_popup().popup_hide.connect(func() -> void: _refresh_contact_picker.call_deferred())
-	_radar.custom_minimum_size = Vector2(0, 238)
+	_radar.custom_minimum_size = Vector2(0, _radar_chart_height)
 	chart_box.add_child(_radar)
 	var legend := GridContainer.new()
 	legend.columns = 3
@@ -526,9 +536,9 @@ func _present_live(view: Dictionary, contract: Dictionary) -> void:
 	_ranges.text = "%s   /   港距 %.0f m" % [contact, home_distance]
 	var cross_current := String(view.get("contract_id", contract.get("id", ""))) == "cross-current"
 	# Reserve room for the expedition helm's energy and loadout rows, as well
-	# as the cross-current chart rows; legacy quickplay keeps its 238px radar.
+	# as the cross-current chart rows. An active boundary row shares this budget.
 	var radar_height := 194.0 if cross_current else 238.0
-	_radar.custom_minimum_size.y = radar_height - (44.0 if in_expedition else 0.0) - (38.0 if cross_current or in_expedition else 0.0)
+	_radar_chart_height = radar_height - (44.0 if in_expedition else 0.0) - (38.0 if cross_current or in_expedition else 0.0)
 
 	var radar_view := {"position": position, "heading": heading, "wind": wind, "scanned": scanned, "tow_attached": towing}
 	if not disclosure_valid:
@@ -615,6 +625,13 @@ func _refresh_contact_picker() -> void:
 			selected = index + 1
 	_contact_pick.select(selected) # Native programmatic select emits no item_selected.
 	_contact_pick.tooltip_text = String(result.text) if result.status == "valid" else "选择公开接触"
+	var boundary: Dictionary = _radar.hazard_boundary_readout()
+	_hazard_boundary.text = String(boundary.text) if boundary.status == "valid" else ""
+	_hazard_boundary.tooltip_text = String(boundary.tooltip) if boundary.status == "valid" else ""
+	# Empty captions consume no chart space; a valid caption borrows exactly its
+	# row and gap from the radar, keeping the enclosing card's height unchanged.
+	_hazard_boundary.set_as_top_level(boundary.status != "valid")
+	_radar.custom_minimum_size.y = _radar_chart_height - (HAZARD_BOUNDARY_ROW_BUDGET if boundary.status == "valid" else 0.0)
 
 
 func _contact_picker_selected(index: int, rows: Array[Dictionary]) -> void:

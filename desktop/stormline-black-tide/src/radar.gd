@@ -4,6 +4,7 @@ extends Control
 signal contact_changed
 
 const ContactReadout = preload("res://src/radar_contact_readout.gd")
+const HazardBoundary = preload("res://src/radar_hazard_boundary.gd")
 
 const GRID := Color(0.33, 0.70, 0.77, 0.24)
 const INK := Color("a8c8d6")
@@ -49,6 +50,11 @@ func select_contact(id: String) -> Dictionary:
 
 func contact_readout() -> Dictionary:
 	return _contact_readout.readout(_snapshot)
+
+
+## Read only the selector's current answer and our deep-owned ship position.
+func hazard_boundary_readout() -> Dictionary:
+	return HazardBoundary.evaluate(contact_readout(), _snapshot.get("position"))
 
 
 ## Read-only choices from this radar's deep-owned snapshot, with detached handles.
