@@ -111,6 +111,8 @@ SCRIPT_SUITES = (
     "stage99_hazard_course_window_markers_app",
     # [stage100] Radar window marker adapter stabilization.
     "stage100_hazard_course_window_markers_stabilization",
+    # [stage101] Explicit expedition corruption recovery and detached fallback.
+    "expedition_state_corruption",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 

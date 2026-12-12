@@ -545,3 +545,10 @@
 - **新独立边界。** 末尾仅追加一个套件；覆盖malformed top-level snapshot与首次非法输入不建child、两轴零／65536／超限Control size、四边chart center、四种glyph完整描边在水平／垂直disk与Control边、转换双向舍入、两投影轴overflow恢复，验证输入不变、child身份及无stale描述。应用集成直接复用既有Stage99套件，没有复制应用套件。
 - **实际定向。** 官方4.3 headless／Dummy原runner同次Stage99 app216＋新增245＝461断言，零失败／引擎诊断／退出0；summary读回passed=true、full_regression=false、sources_unchanged=true、unexpected_player_files=[]。全部137份既有tests及历史docs逐文件保持，计划仅追加；原128入口与runner逻辑逐字节保留，129脚本唯一齐全／131项默认配置检查。证据仅tools/runtime/stage100-hazard-window-marker-stabilization/，排除源码；命令和核验见docs/stage-100-hazard-window-marker-stabilization.md。
 - **基线与边界。** 所提供Stage99发布回执130/130检查、218724断言为先前基线，本轮不独立复验；Stage99文档focused579单独保留。本worker遵守最多两脚本、禁止完整回归，Stage97–98及Stage99 adapter复跑、单次完整QA待外部执行；门禁>=218724且不低于任何更高已验证基线，不拼接focused与历史。无独立editor／smoke_tool／GUI／main实例／真人／导出／EXE／ZIP／网页／Git／父目录访问／同步或发布，不称完整验收。
+
+## 阶段 101 / v0.2.64：远征状态损坏恢复加固（功能，定向验证通过）
+
+- **范围。** 仅在 expedition_state.gd 新增显式实例方法 recover_from_corruption(state_path)，先复用 Store 的架构分类与预览凭据，再按既有有界归档、字节核验和冲突检查恢复。未来架构、归档失败或备份受阻继续拒绝覆盖；成功恢复的 active 档沿用原中断动作与保存，仅真正保存后返回成功。既有 load/save、快玩和 v1 字段不变，未接入自动加载流程。
+- **兜底。** 同实例、同规范化路径仅保留最近成功返回的深拷贝；失败明确输出控制台错误并返回内存副本，没有快照则返回空字典，不伪造新远征或将未保存返港视为成功。
+- **实测。** 官方 Godot 4.3 headless/Dummy 原 runner 仅运行既有 expedition_store 189 与新增 expedition_state_corruption 886，共 1,075 断言，零失败／引擎诊断／退出 0。读回 passed=true、full_regression=false、sources_unchanged=true、unexpected_player_files=[]；未运行全量回归或独立 editor 导入。给定基线 218,969 加新增 886 的配置推算为 219,855，不冒称全量实测。
+- **保全。** 原 138 份测试和全部历史文档保留，原 129 套注册顺序与 runner 逻辑逐字节保留，新增后 130 套／132 项默认检查均有入口；仅交付六个授权文件。详见 docs/stage-101-expedition-state-corruption-recovery.md，本机证据 tools/runtime/stage101-expedition-state-corruption-recovery/。无 GUI、EXE/ZIP、网页、Git、父目录访问或远端同步。

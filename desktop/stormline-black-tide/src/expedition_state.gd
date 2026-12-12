@@ -28,6 +28,66 @@ const STATE_KEYS := ["version", "revision", "campaign_id", "deployment", "sector
 const ACTIVE_KEYS := ["token", "offer_id", "sector", "leg", "pressure", "path", "hull", "battery", "loadout"]
 const HISTORY_KEYS := ["event", "offer_id", "token", "outcome", "credits_delta", "parts_delta", "hull", "battery", "pressure"]
 
+# Only the explicit recovery entry point uses I/O and remembers one detached result.
+# Existing static campaign rules and Store load/save behavior remain independent.
+var _corruption_snapshot_path: String = ""
+var _corruption_last_good: Dictionary = {}
+
+
+func recover_from_corruption(state_path: String) -> Dictionary:
+	if state_path.is_empty():
+		_corruption_error("empty_path", "Recovery requires an explicit campaign path.")
+		return {}
+	var canonical_path: String = ProjectSettings.globalize_path(state_path).simplify_path()
+	if canonical_path != _corruption_snapshot_path:
+		_corruption_snapshot_path = canonical_path
+		_corruption_last_good = {}
+	# Runtime loading avoids the Store -> State preload cycle. Store owns schema
+	# classification, size bounds, archive verification and byte-CAS safeguards.
+	var store_script: GDScript = load("res://src/expedition_store.gd")
+	var store: RefCounted = store_script.new(canonical_path)
+	var loaded: Dictionary = store.load_state()
+	var candidate: Dictionary = {}
+	if bool(loaded.ok):
+		candidate = loaded.state
+	else:
+		_corruption_error("primary_rejected", String(loaded.message))
+		# Classify before any archive/replacement. In particular, a recognizable
+		# newer schema must never be replaced with an older supported backup.
+		var preview: Dictionary = store.preview_backup_restore()
+		if not bool(preview.get("ready", false)):
+			return _corruption_fallback(String(preview.get("reason", "recovery_refused")), String(preview.message))
+		var restored: Dictionary = store.restore_backup(preview.quote)
+		if not bool(restored.ok):
+			return _corruption_fallback("backup_restore_refused", String(restored.message))
+		candidate = restored.state
+		print("Expedition corruption recovery: verified backup restored.")
+	if candidate.status == "active":
+		_corruption_error("interrupted", "Applying the existing one-time interrupted-voyage return.")
+		var returned: Dictionary = act(candidate, "recover_interrupted")
+		if not bool(returned.ok):
+			return _corruption_fallback("interrupted_return_refused", String(returned.message))
+		var saved: Dictionary = store.save_state(returned.state, int(candidate.revision))
+		if not bool(saved.ok):
+			return _corruption_fallback("interrupted_save_refused", String(saved.message))
+		candidate = saved.state
+	_corruption_last_good = candidate.duplicate(true)
+	return candidate.duplicate(true)
+
+
+func _corruption_fallback(reason: String, message: String) -> Dictionary:
+	_corruption_error(reason, message)
+	if validate(_corruption_last_good):
+		_corruption_error("last_good_snapshot", "Returning the last successful recovery for this path in memory; disk was not repaired by this fallback.")
+		return _corruption_last_good.duplicate(true)
+	_corruption_error("no_last_good_snapshot", "No verified recovery snapshot exists for this path; returning an empty dictionary.")
+	return {}
+
+
+func _corruption_error(reason: String, message: String) -> void:
+	# Expected recovery diagnostics go to stderr, without engine-error pollution.
+	printerr("Expedition corruption recovery error [%s]: %s" % [reason, message])
+
 
 static func new_campaign(damage_enabled: bool = false) -> Dictionary:
 	var s := {"version": VERSION, "revision": 0, "campaign_id": Crypto.new().generate_random_bytes(12).hex_encode(),
