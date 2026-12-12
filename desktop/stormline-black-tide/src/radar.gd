@@ -7,6 +7,7 @@ const ContactReadout = preload("res://src/radar_contact_readout.gd")
 const HazardBoundary = preload("res://src/radar_hazard_boundary.gd")
 const HazardMotion = preload("res://src/radar_hazard_motion.gd")
 const HazardCoursePreview = preload("res://src/radar_hazard_course_preview.gd")
+const HazardCourseWindow = preload("res://src/radar_hazard_course_window.gd")
 
 const GRID := Color(0.33, 0.70, 0.77, 0.24)
 const INK := Color("a8c8d6")
@@ -65,6 +66,10 @@ func hazard_motion_readout() -> Dictionary:
 
 func hazard_course_preview_readout() -> Dictionary:
 	return HazardCoursePreview.evaluate(contact_readout(), _snapshot.get("position"), _snapshot.get("velocity"))
+
+
+func hazard_course_window_readout() -> Dictionary:
+	return HazardCourseWindow.evaluate(contact_readout(), _snapshot.get("position"), _snapshot.get("velocity"))
 
 
 ## Read-only choices from this radar's deep-owned snapshot, with detached handles.

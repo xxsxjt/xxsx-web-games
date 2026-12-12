@@ -514,3 +514,11 @@
 - **验证边界。** 本worker只运行Stage96两个focused套件，实际断言、退出码、引擎诊断、sources_unchanged和unexpected_player_files以 `tools/runtime/stage96-radar-preview-adapter-stabilization/focused-02/summary.json` 为准；不将focused或历史结果相加宣称全量。完整默认回归、Stage95复跑、GUI／真人／导出／网页／Git／远端同步未执行。
 
 - **最终定向结果。** 官方4.3 headless／Dummy，Stage96 adapter **563** 与 app **62**，同次 **625 focused断言**、2/2通过、零失败／诊断，sources_unchanged=true、unexpected_player_files=[]。129份旧tests、Radar/HUD、历史文档及旧120入口保留证据已核验。首轮两条新测试期望错误与修正见阶段文档；不合并两轮计数。依短会话限制未运行Stage95与单次124项全量，仍为**定向完成、完整验收未完成**；提供的Stage95发布122/122、216263只作全量下界。
+
+
+## 阶段 97 / v0.2.60：选中公开危险圈直航时窗（定向完成，完整验收待外部QA）
+
+- **feature。** 仅在现有直航启用／按下时更新该按钮的原生 tooltip，显示冻结当前地速、静止公开圆和船位点的[0,60]闭区间。none／instant／span 分离，端点／时长含边界、当前起算及60秒显示限制明确，不作为实际到达／离开、碰撞、船体净距或安全路线。原picker／互斥、Label caption与tooltip、虚线、24px预算不变。
+- **实现。** 新纯RefCounted复用未改HazardBoundary，严格传当前有限Vector2地速；标量binary64、缩放norm、误差展开符号和稳定根，零半径／精确静止／小非零／切点／端点／最大有限半径显式处理；不可表示正区间不误报切点。Radar仅传同一深快照；坏地速保留模式、精确不可用，恢复／暂停／重排／旧回调沿用现有生命周期。无模拟／经济／三快玩／成绩／持久或v1变更。
+- **实际定向。** 官方4.3 headless／Dummy，原runner两新增入口最终同次纯555、应用123，共678断言、0失败／诊断、退出各0。summary／stdout／engine显式.txt日志已读回passed=true、full_regression=false、sources_unchanged=true、unexpected_player_files=[]。真实HUD／Radar／原生信号、四尺寸／三快玩、旧／显式损管v1投影及快照不变；不是桌面渲染或真人验收。证据仅tools/runtime/stage97-selected-hazard-course-window/，不纳入源码交付。
+- **保留与待验。** 所有既有测试逐字节保留、历史docs保持，task-plan原前缀不改；runner只在Stage96后各追加一次，两新文件存在，原注册顺序／默认检查／计数／flags保留。当前124脚本／126配置检查仅是库存数。完整默认回归未执行，须外部QA单次实际>=216888且不低于更高已验证基线，不能拼接定向或历史。无GUI／主场景实例／真人／导出／EXE／ZIP／网页／Git／父目录／远端同步或发布。精确命令、开发诊断修正与验收边界见docs/stage-97-selected-hazard-course-window.md。

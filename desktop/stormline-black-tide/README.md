@@ -1,6 +1,6 @@
 # 风暴线：黑潮回收 / Stormline: Black Tide
 
-当前开发版本：**0.2.59 / Stage 96**（雷达预览适配器稳定化，stabilization）。仅整理原适配器的有限数校验、标量裁剪溢出防护与保留名称子节点复用；原60秒几何、文案、虚线、picker／互斥开关和24px预算不变。真实HUD保持已选／开启状态跨四尺寸调整，暂停、坏速度恢复及清理见 [阶段记录](docs/stage-96-radar-preview-adapter-stabilization.md)。Stage96两个定向套件同次625断言、零失败／引擎诊断；完整回归未运行，尚未完全验证。提供的Stage95发布基线为 **122/122检查、216263断言**，本轮不拼接focused总数替代全量。未执行GUI／真人试玩／导出／远端同步。
+当前开发版本：**0.2.60 / Stage 97**（选中公开危险圈直航时窗，feature）。启用原「直航」后，其原生 tooltip 显示冻结当前地速的60秒闭区间：无交集、单一边界时刻或圈内含边界的非零时窗及持续秒数；原边界行、预览文本、虚线与24px预算保留。两新定向套件同次678断言、零失败／引擎诊断；完整默认回归待外部QA，门禁 **>=216888且不低于更高已验证基线**。未执行GUI／真人试玩／导出／远端同步。详见 [阶段记录](docs/stage-97-selected-hazard-course-window.md)。
 
 Stage 77 韧性雷达测绘叠层：部分测绘快照整块停用，原雷达区域区分无快照、数据不完整和可用，随当前航次更新与清理。范围、定向验证与待集成边界见 [阶段记录](docs/stage-77-resilient-radar-survey-overlay.md)。
 
@@ -16,6 +16,7 @@ Stage 74 暂停航点仪表：实际远征暂停时可点「查看航点仪表�
 
 ## 文档与证据
 
+- Stage 97 选中危险圈直航时窗：[阶段记录](docs/stage-97-selected-hazard-course-window.md)
 - Stage 96 雷达预览适配器稳定化：[阶段记录](docs/stage-96-radar-preview-adapter-stabilization.md)
 - Stage 95 雷达直航预览虚线、假设与有符号圈距说明：[阶段记录](docs/stage-95-radar-hazard-course-preview-visual-hardening.md)
 - Stage 94 选中危险圈60秒直航圈距预览、互斥模式与定向证据：[阶段记录](docs/stage-94-selected-hazard-course-preview.md)
