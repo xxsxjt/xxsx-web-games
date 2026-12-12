@@ -3,6 +3,7 @@ extends RefCounted
 const MARKERS_NODE: StringName = &"HazardCourseWindowMarkers"
 const INK: Color = Color(0.77, 0.96, 1.0, 0.95)
 const WIDTH: float = 1.5
+const HALF_STROKE: float = WIDTH * 0.5
 const CIRCLE_RADIUS: float = 5.0
 const SQUARE_HALF: float = 5.0
 const DIAMOND_RADIUS: float = 6.0
@@ -63,26 +64,29 @@ class WindowMarkers extends Control:
 			return false
 		if radius == 0.0:
 			return dx == 0.0 and dy == 0.0
-		return (dx / radius) * (dx / radius) + (dy / radius) * (dy / radius) <= 1.0
+		var normalized_x: float = dx / radius
+		var normalized_y: float = dy / radius
+		return normalized_x * normalized_x + normalized_y * normalized_y <= 1.0
 
 	func _point_fits(x: float, y: float, chart: Dictionary, inset: float = 0.0) -> bool:
 		return is_finite(x) and is_finite(y) and x >= inset and y >= inset and x <= float(size.x) - inset and y <= float(size.y) - inset and _disk(x, y, chart, float(chart.radius) - inset)
 
 	func _glyph_fits(x: float, y: float, glyph: String, chart: Dictionary) -> bool:
-		var half: float = DIAMOND_RADIUS if glyph == "diamond" else SQUARE_HALF + WIDTH * 0.5
+		var half: float = DIAMOND_RADIUS if glyph == "diamond" else SQUARE_HALF + HALF_STROKE
 		if glyph in ["circle", "compound"]:
 			var radius: float = COMPOUND_RADIUS if glyph == "compound" else CIRCLE_RADIUS
-			if not _point_fits(x, y, chart, radius + WIDTH * 0.5):
+			if not _point_fits(x, y, chart, radius + HALF_STROKE):
 				return false
 			if glyph == "circle":
 				return true
 		var offsets: Array[Vector2] = [Vector2(-half, -half), Vector2(half, -half), Vector2(half, half), Vector2(-half, half)]
 		if glyph == "diamond":
 			offsets = [Vector2(0, -half), Vector2(half, 0), Vector2(0, half), Vector2(-half, 0)]
+		var inset: float = WIDTH * sqrt(0.5) if glyph == "diamond" else 0.0
 		for offset: Vector2 in offsets:
 			# Square corners include both outward half-strokes. Diamond joins
 			# are bounded by the miter radius at its 90-degree vertices.
-			if not _point_fits(x + float(offset.x), y + float(offset.y), chart, WIDTH * sqrt(0.5) if glyph == "diamond" else 0.0):
+			if not _point_fits(x + float(offset.x), y + float(offset.y), chart, inset):
 				return false
 		return true
 
@@ -95,11 +99,7 @@ class WindowMarkers extends Control:
 	static func _seconds(time: float) -> String:
 		return "<0.1" if time > 0.0 and time < 0.1 else "%.1f" % time
 
-	## Detached actual drawing description. Interval survives off-chart omissions.
-	func projected_markers() -> Dictionary:
-		var map: Node = get_parent()
-		if timing.is_empty() or not visible or not is_instance_valid(map) or not map.has_method("projection") or not size.is_finite() or size.x <= 0.0 or size.y <= 0.0 or size.x > MAX_CONTROL_PX or size.y > MAX_CONTROL_PX:
-			return {}
+	func _validated_chart(map: Node) -> Dictionary:
 		var view: Variant = map.call("projection")
 		if not view is Dictionary or not view.get("chart") is Dictionary:
 			return {}
@@ -115,36 +115,21 @@ class WindowMarkers extends Control:
 				return {}
 		if float(chart.radius) < 18.0 or center.x < 0.0 or center.y < 0.0 or center.x > size.x or center.y > size.y:
 			return {}
-		var raw: Array[Dictionary] = []
-		for endpoint: Dictionary in endpoints:
-			var x: float = float(center.x) + (float(endpoint.x) - float(origin.x)) * float(chart.scale)
-			var y: float = float(center.y) + (float(endpoint.y) - float(origin.y)) * float(chart.scale)
-			if not is_finite(x) or not is_finite(y):
-				return {} # Never retain stale geometry after unsafe arithmetic.
-			var point: Dictionary = {"x": x, "y": y}
-			if _point_fits(x, y, chart):
-				point["position"] = Vector2(x, y) # Construct after finite/bounds checks.
-			raw.append(point)
-		var markers: Array[Dictionary] = []
-		var compound: bool = raw.size() == 2 and raw[0].has("position") and raw[1].has("position") and raw[0].position == raw[1].position
-		for index: int in range(raw.size()):
-			if compound and index == 1:
-				continue
-			var glyph: String = "compound" if compound else ("diamond" if timing.window_kind == "instant" else ("circle" if index == 0 else "square"))
-			var point: Dictionary = raw[index]
-			if not point.has("position") or not _glyph_fits(point.x, point.y, glyph, chart):
-				continue
-			var at: Vector2 = point.position
-			if not _glyph_fits(float(at.x), float(at.y), glyph, chart):
-				continue
-			var times: Array = [timing.window_start_s, timing.window_end_s] if compound else [timing.window_start_s if index == 0 else timing.window_end_s]
-			var lines: PackedStringArray = PackedStringArray()
-			if compound:
-				lines = PackedStringArray(["窗起" + _seconds(times[0]) + "s", "窗末" + _seconds(times[1]) + "s"])
-			else:
-				lines.append(("单时刻" if glyph == "diamond" else ("窗起" if index == 0 else "窗末")) + _seconds(times[0]) + "s")
-			markers.append({"glyph": glyph, "position": at, "times_s": times, "world_x": endpoints[index].x, "world_y": endpoints[index].y,
-				"label_lines": lines, "label_visible": false, "label_rect": Rect2()})
+		return chart
+
+	func _project_endpoint(endpoint: Dictionary, chart: Dictionary) -> Dictionary:
+		var origin: Vector2 = chart.origin
+		var center: Vector2 = chart.center
+		var x: float = float(center.x) + (float(endpoint.x) - float(origin.x)) * float(chart.scale)
+		var y: float = float(center.y) + (float(endpoint.y) - float(origin.y)) * float(chart.scale)
+		if not is_finite(x) or not is_finite(y):
+			return {} # Never retain stale geometry after unsafe arithmetic.
+		var point: Dictionary = {"x": x, "y": y}
+		if _point_fits(x, y, chart):
+			point["position"] = Vector2(x, y) # Construct after finite/bounds checks.
+		return point
+
+	func _place_labels(markers: Array[Dictionary], chart: Dictionary) -> void:
 		# At most two fixed label rectangles. Start wins collisions; anchors stay.
 		var labels: Array[Rect2] = []
 		for marker: Dictionary in markers:
@@ -158,6 +143,43 @@ class WindowMarkers extends Control:
 				marker.label_visible = true
 				marker.label_rect = rect
 				labels.append(rect)
+
+	## Detached actual drawing description. Interval survives off-chart omissions.
+	func projected_markers() -> Dictionary:
+		var map: Node = get_parent()
+		if timing.is_empty() or not visible or not is_instance_valid(map) or not map.has_method("projection") or not size.is_finite() or size.x <= 0.0 or size.y <= 0.0 or size.x > MAX_CONTROL_PX or size.y > MAX_CONTROL_PX:
+			return {}
+		var chart: Dictionary = _validated_chart(map)
+		if chart.is_empty():
+			return {}
+		var raw: Array[Dictionary] = []
+		for endpoint: Dictionary in endpoints:
+			var point: Dictionary = _project_endpoint(endpoint, chart)
+			if point.is_empty():
+				return {}
+			raw.append(point)
+		var markers: Array[Dictionary] = []
+		var compound: bool = raw.size() == 2 and raw[0].has("position") and raw[1].has("position") and raw[0].position == raw[1].position
+		for index: int in range(raw.size()):
+			if compound and index == 1:
+				continue
+			var glyph: String = "compound" if compound else ("diamond" if timing.window_kind == "instant" else ("circle" if index == 0 else "square"))
+			var point: Dictionary = raw[index]
+			if not point.has("position") or not _glyph_fits(point.x, point.y, glyph, chart):
+				continue
+			var at: Vector2 = point.position
+			# Vector2 conversion may cross a boundary; both fit checks are required.
+			if not _glyph_fits(float(at.x), float(at.y), glyph, chart):
+				continue
+			var times: Array = [timing.window_start_s, timing.window_end_s] if compound else [timing.window_start_s if index == 0 else timing.window_end_s]
+			var lines: PackedStringArray = PackedStringArray()
+			if compound:
+				lines = PackedStringArray(["窗起" + _seconds(times[0]) + "s", "窗末" + _seconds(times[1]) + "s"])
+			else:
+				lines.append(("单时刻" if glyph == "diamond" else ("窗起" if index == 0 else "窗末")) + _seconds(times[0]) + "s")
+			markers.append({"glyph": glyph, "position": at, "times_s": times, "world_x": endpoints[index].x, "world_y": endpoints[index].y,
+				"label_lines": lines, "label_visible": false, "label_rect": Rect2()})
+		_place_labels(markers, chart)
 		var result: Dictionary = timing.duplicate(true)
 		result["markers"] = markers
 		return result

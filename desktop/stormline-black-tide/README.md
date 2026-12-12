@@ -1,6 +1,6 @@
 # 风暴线：黑潮回收 / Stormline: Black Tide
 
-当前开发版本：**0.2.61 / Stage 98**（选中危险圈直航时窗标记，feature）。原「直航」默认关闭，启用后消费同一 Stage97 时窗：单时刻为空心菱形，非零闭区间为窗起空心圆／窗末空心方，重合端点用复合圆方并保留两个时刻。淡青色描边与原黄色虚线并列；原文字、tooltip、控制及24px行预算保留。完整默认回归待外部QA，门禁 **>=217566且不低于更高已验证基线**。无桌面视觉／真人试玩／导出／远端同步验收。详见 [阶段记录](docs/stage-98-selected-hazard-course-window-markers.md)。
+当前开发版本：**0.2.63 / Stage 100**（雷达时窗标记稳定化，stabilization）。既有 adapter 拆分私有类型化图幅验证、标量端点投影与标签放置；保留 binary64 与 Vector2 转换后的两次完整描边检查、端点独立省略及同一子节点恢复。沿用原 Stage97 时窗、HUD/Radar 接线和24px行预算。新增边界回归；完整默认回归待外部QA，单次门禁 **>=218724且不低于任何更高已验证基线**。所提供 Stage99 发布回执为130/130检查、218724断言，本轮不独立复验历史。无桌面视觉／真人试玩验收。详见 [阶段记录](docs/stage-100-hazard-window-marker-stabilization.md)。
 
 Stage 77 韧性雷达测绘叠层：部分测绘快照整块停用，原雷达区域区分无快照、数据不完整和可用，随当前航次更新与清理。范围、定向验证与待集成边界见 [阶段记录](docs/stage-77-resilient-radar-survey-overlay.md)。
 
@@ -18,6 +18,8 @@ Stage 74 暂停航点仪表：实际远征暂停时可点「查看航点仪表�
 
 ## 文档与证据
 
+- Stage 100 雷达时窗标记稳定化：[阶段记录](docs/stage-100-hazard-window-marker-stabilization.md)
+- Stage 99 雷达选中危险圈直航时窗标记：[阶段记录](docs/stage-99-selected-hazard-course-window-markers.md)
 - Stage 98 选中危险圈直航时窗标记：[阶段记录](docs/stage-98-selected-hazard-course-window-markers.md)
 
 - Stage 97 选中危险圈直航时窗：[阶段记录](docs/stage-97-selected-hazard-course-window.md)
@@ -89,7 +91,7 @@ python -B -X utf8 tools/regression.py --godot 'Godot_v4.3-stable_win64_console.e
 python -X utf8 tools/build_windows.py --godot 'Godot_v4.3-stable_win64_console.exe' --qa 'build/qa/<本次时间戳>/summary.json'
 ```
 
-当前配置126套 Godot 无窗口脚本，另有导入与 smoke_tool，共128项默认检查；以 tools/regression.py 的 REQUIRED_CHECKS 为准。Stage98只在Stage97之后追加两入口，既有注册顺序、runner参数、断言和执行政策保留。全量门禁 **>=217566且不低于任何更高已验证基线**，单次完整默认回归待外部QA；本worker只运行两份新脚本，定向数和历史数不拼接申报全量。
+当前配置129套 Godot 无窗口脚本，另有导入与 smoke_tool，共131项默认检查；以 tools/regression.py 的 REQUIRED_CHECKS 为准。Stage100只在既有128个入口之后追加一个独立边界套件，保留全部原注册顺序、断言、计数与隔离政策，集成沿用Stage98/99应用套件。全量门禁 **>=218724且不低于任何更高已验证基线**；本worker最多运行两份定向脚本，不执行完整默认回归，完整验收仍待外部QA。定向数和所提供历史回执不得拼接为全量结果。生成证据仅位于 tools/runtime/stage100-hazard-window-marker-stabilization/，排除源码交付。
 
 导出后可用官方 Godot 的隔离无窗口脚本仅加载 PCK 资源。当前探针只读十六个脚本（含复盘、远征、损管、导航、航段与上航参考）、入口 PackedScene 和模拟脚本的三合同常量；不实例化主场景或运行模拟器、游戏 EXE。用户目录和日志隔离；不播放音频、不截屏、不验证真实渲染/操控。强制资源清单与实际加载集合均检查，陈旧 manifest/probe 不能一起遗漏新依赖后仍通过。
 

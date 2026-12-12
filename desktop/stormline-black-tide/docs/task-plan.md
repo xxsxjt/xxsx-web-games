@@ -537,3 +537,11 @@
 - **实现。** 所提供 Stage98 基线已有所需 adapter 与 HUD 接线，本轮直接复用；原直航开关启用且速度有限才消费同一 Stage97 时窗，none 无标记、instant 空心菱形、span 窗起圆／窗末方。固定淡青色、空心，原 tooltip／黄色虚线／picker／24px 预算保留；不新增交点计算、碰撞／到达语义、模型／history／timer／输入或持久字段。所有 src 文件保持原样，project.godot 更新 0.2.62。
 - **实际定向。** 两份新增 Stage99 adapter／app 套件由原 runner 同次运行，官方4.3 headless／Dummy，363＋216＝579 断言、0失败／诊断、退出各0；summary／stdout／engine 已读回 passed=true、sources_unchanged=true、full_regression=false、unexpected_player_files=[]。原生 HUD/Radar、四尺寸／三快玩、严格几何／类型／溢出／生命周期及旧／损管v1不变覆盖。证据 `/tmp/stormline-stage99-course-window-markers/`，详见 `docs/stage-99-selected-hazard-course-window-markers.md`。
 - **保留与边界。** 135份既有tests与历史docs逐文件保留，计划只追加；原126脚本注册顺序保留，新增后128唯一齐全。全量断言门禁 **>=218145且不低于更高已验证基线**，完整默认回归未跑，不拼接focused与历史申报达标。无GUI／main实例／真人／导出／网页／Git／父目录访问／远端同步或发布；所有日志为隔离 `/tmp` 内显式 `.txt`，工作区无新增.log／.tmp。
+
+
+## 阶段 100 / v0.2.63：雷达时窗标记稳定化（定向通过，完整验收待外部QA）
+
+- **stabilization。** 仅既有marker adapter拆出私有类型化图幅验证、标量端点投影与标签放置，统一normalized disk与描边内缩算术；保留转换前binary64／转换后Vector2双重glyph fit、严格验证／早退、端点独立省略、resize世界标量重投影、detached描述及child复用。不改HUD／Radar／Stage97几何、Sim／经济／records／持久化与三快玩／旧及损管v1语义。
+- **新独立边界。** 末尾仅追加一个套件；覆盖malformed top-level snapshot与首次非法输入不建child、两轴零／65536／超限Control size、四边chart center、四种glyph完整描边在水平／垂直disk与Control边、转换双向舍入、两投影轴overflow恢复，验证输入不变、child身份及无stale描述。应用集成直接复用既有Stage99套件，没有复制应用套件。
+- **实际定向。** 官方4.3 headless／Dummy原runner同次Stage99 app216＋新增245＝461断言，零失败／引擎诊断／退出0；summary读回passed=true、full_regression=false、sources_unchanged=true、unexpected_player_files=[]。全部137份既有tests及历史docs逐文件保持，计划仅追加；原128入口与runner逻辑逐字节保留，129脚本唯一齐全／131项默认配置检查。证据仅tools/runtime/stage100-hazard-window-marker-stabilization/，排除源码；命令和核验见docs/stage-100-hazard-window-marker-stabilization.md。
+- **基线与边界。** 所提供Stage99发布回执130/130检查、218724断言为先前基线，本轮不独立复验；Stage99文档focused579单独保留。本worker遵守最多两脚本、禁止完整回归，Stage97–98及Stage99 adapter复跑、单次完整QA待外部执行；门禁>=218724且不低于任何更高已验证基线，不拼接focused与历史。无独立editor／smoke_tool／GUI／main实例／真人／导出／EXE／ZIP／网页／Git／父目录访问／同步或发布，不称完整验收。
