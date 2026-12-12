@@ -97,6 +97,9 @@ SCRIPT_SUITES = (
     # [stage95] Radar hazard course preview visual hardening.
     "stage95_hazard_course_preview_visual",
     "stage95_hazard_course_preview_app",
+    # [stage96] Radar preview adapter stabilization.
+    "stage96_hazard_course_preview_stabilization",
+    "stage96_hazard_course_preview_stabilization_app",
 )
 REQUIRED_CHECKS = ("import", *SCRIPT_SUITES, "smoke_tool")
 

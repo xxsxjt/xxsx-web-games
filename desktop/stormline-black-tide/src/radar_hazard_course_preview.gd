@@ -105,6 +105,9 @@ class TrendIndicator extends Control:
 	var closest_x: float = 0.0
 	var closest_y: float = 0.0
 
+	static func _is_finite_number(value: Variant) -> bool:
+		return (value is float or value is int) and is_finite(float(value))
+
 	func _notification(what: int) -> void:
 		if what == NOTIFICATION_RESIZED:
 			queue_redraw()
@@ -123,11 +126,11 @@ class TrendIndicator extends Control:
 		var center: Vector2 = chart.center
 		var raw_scale: Variant = chart.get("scale")
 		var raw_radius: Variant = chart.get("radius")
-		if not (raw_scale is float or raw_scale is int) or not (raw_radius is float or raw_radius is int):
+		if not _is_finite_number(raw_scale) or not _is_finite_number(raw_radius):
 			return PackedVector2Array()
 		var scale: float = float(raw_scale)
 		var radius: float = float(raw_radius)
-		if not origin.is_finite() or not center.is_finite() or not is_finite(scale) or scale <= 0.0 or not is_finite(radius) or radius < 18.0:
+		if not origin.is_finite() or not center.is_finite() or scale <= 0.0 or radius < 18.0:
 			return PackedVector2Array()
 		# Project in binary64 and clip BEFORE constructing float32 Vector2s.
 		return _clip_segment(float(center.x) + (ship_x - float(origin.x)) * scale,
@@ -153,6 +156,9 @@ class TrendIndicator extends Control:
 				return PackedVector2Array()
 		var dx: float = x1 - x0
 		var dy: float = y1 - y0
+		# Finite endpoints can still have unrepresentable binary64 differences.
+		if not is_finite(dx) or not is_finite(dy):
+			return PackedVector2Array()
 		var first: float = 0.0
 		var last: float = 1.0
 		var directions: Array[float] = [-dx, dx, -dy, dy]
@@ -160,6 +166,8 @@ class TrendIndicator extends Control:
 		for index: int in range(4):
 			var direction: float = directions[index]
 			var margin: float = margins[index]
+			if not is_finite(margin):
+				return PackedVector2Array()
 			if direction == 0.0:
 				if margin < 0.0:
 					return PackedVector2Array()
@@ -171,8 +179,15 @@ class TrendIndicator extends Control:
 				last = minf(last, crossing)
 			if first > last:
 				return PackedVector2Array()
-		var start: Vector2 = Vector2(clampf(x0 + first * dx, 0.0, bounds.x), clampf(y0 + first * dy, 0.0, bounds.y))
-		var end: Vector2 = Vector2(clampf(x0 + last * dx, 0.0, bounds.x), clampf(y0 + last * dy, 0.0, bounds.y))
+		var start_x: float = x0 + first * dx
+		var start_y: float = y0 + first * dy
+		var end_x: float = x0 + last * dx
+		var end_y: float = y0 + last * dy
+		for value: float in [start_x, start_y, end_x, end_y]:
+			if not is_finite(value):
+				return PackedVector2Array()
+		var start: Vector2 = Vector2(clampf(start_x, 0.0, bounds.x), clampf(start_y, 0.0, bounds.y))
+		var end: Vector2 = Vector2(clampf(end_x, 0.0, bounds.x), clampf(end_y, 0.0, bounds.y))
 		return PackedVector2Array() if start == end else PackedVector2Array([start, end])
 
 
@@ -182,7 +197,10 @@ class TrendIndicator extends Control:
 static func add_trend_indicator_line(map: Node, preview_data: Dictionary) -> void:
 	if not is_instance_valid(map) or not map is Control or not map.has_method("projection"):
 		return
-	var line: TrendIndicator = map.get_node_or_null(NodePath(TREND_NODE)) as TrendIndicator
+	var existing: Node = map.get_node_or_null(NodePath(TREND_NODE))
+	if is_instance_valid(existing) and not existing is TrendIndicator:
+		return
+	var line: TrendIndicator = existing as TrendIndicator
 	if is_instance_valid(line):
 		line.active = false
 		line.hide()
@@ -192,10 +210,10 @@ static func add_trend_indicator_line(map: Node, preview_data: Dictionary) -> voi
 	if not status is String or String(status) != "valid" or not preview_active is bool or not bool(preview_active):
 		return
 	var raw_time: Variant = preview_data.get("closest_time_s")
-	if not (raw_time is float or raw_time is int):
+	if not TrendIndicator._is_finite_number(raw_time):
 		return
 	var time: float = float(raw_time)
-	if not is_finite(time) or time < 0.0 or time > HORIZON_S:
+	if time < 0.0 or time > HORIZON_S:
 		return
 	var snapshot: Variant = map.get("_snapshot")
 	if not snapshot is Dictionary or not snapshot.get("position") is Vector2 or not snapshot.get("velocity") is Vector2:

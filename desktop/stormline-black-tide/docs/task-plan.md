@@ -505,3 +505,12 @@
 - **生命周期。** 雷达内存子节点复用、忽略鼠标、无scene owner；原投影标量裁剪后绘制，静止／关闭／失效／切模式／终局／上下文重置不留旧线，暂停冻结，无计时器或持久字段。
 - **实测。** 官方4.3 headless／Dummy两新套件最终同次1062＋1080＝2142断言，零失败／引擎诊断、运行中源码不变、无意外玩家档。真实HUD／Radar／原生picker，三合同×四尺寸×两布局；证据仅tools/runtime/stage95-radar-hazard-course-preview-visual-hardening/。
 - **保留与边界。** 旧测试逐文件SHA-256保持，原118脚本及import／smoke_tool共120项默认检查保留，追加两入口后为120脚本／122检查。完整QA未测，全量门禁>=214121且不低于更高已验证基线。无GUI／真人／导出／网页／Git／父目录访问或远端同步。详见docs/stage-95-radar-hazard-course-preview-visual-hardening.md；历史阶段正文保持。
+
+## 阶段 96 / v0.2.59：雷达预览适配器稳定化（定向实现，完整回归未测）
+
+- **范围。** 仅在 `src/radar_hazard_course_preview.gd` 统一有限 int/float 校验，保护裁剪差值和端点算术溢出，并让保留名称被不兼容子节点占用时失败关闭且不触碰该节点。原 evaluate/unavailable、60秒几何、颜色／虚线／tooltip、picker与互斥开关、24px预算、模拟／经济／三快玩／成绩／v1档案保持不变；Radar与HUD源保持不变。
+- **新增验证。** `tests/stage96_hazard_course_preview_stabilization_test.gd` 使用轻量适配器夹具覆盖坏 projection/chart、严格类型与非有限边界、裁剪方向／边界／角触／外部／退化／溢出、valid-invalid-valid 恢复、输入不变、重复调用和不兼容子节点。`tests/stage96_hazard_course_preview_stabilization_app_test.gd` 使用真实HUD/Radar和原生控件跨960×600、1280×720、1440×900、1920×1080调整已选启用预览，覆盖暂停、无效速度恢复、清除与context reset。
+- **保留。** runner仅在Stage95原末尾追加两个Stage96入口，既有注册原顺序保留；现为122个脚本入口、加import/smoke_tool共124项默认检查。所有历史测试与文档前缀不清除、不截断。完整断言门禁为 **>=216263且不低于更高已验证基线**。
+- **验证边界。** 本worker只运行Stage96两个focused套件，实际断言、退出码、引擎诊断、sources_unchanged和unexpected_player_files以 `tools/runtime/stage96-radar-preview-adapter-stabilization/focused-02/summary.json` 为准；不将focused或历史结果相加宣称全量。完整默认回归、Stage95复跑、GUI／真人／导出／网页／Git／远端同步未执行。
+
+- **最终定向结果。** 官方4.3 headless／Dummy，Stage96 adapter **563** 与 app **62**，同次 **625 focused断言**、2/2通过、零失败／诊断，sources_unchanged=true、unexpected_player_files=[]。129份旧tests、Radar/HUD、历史文档及旧120入口保留证据已核验。首轮两条新测试期望错误与修正见阶段文档；不合并两轮计数。依短会话限制未运行Stage95与单次124项全量，仍为**定向完成、完整验收未完成**；提供的Stage95发布122/122、216263只作全量下界。
